@@ -1,0 +1,205 @@
+# API Documentation — PostPilot AI
+
+**Base URL:** `http://localhost:8000/api/v1`  
+**Content-Type:** `application/json`  
+**Interactive Docs (when running):** `/docs` (Swagger UI), `/redoc` (ReDoc)
+
+---
+
+## 1. Health & Model Status
+
+### `GET /health`
+Check API server, PostgreSQL connectivity, FAISS index status, and local LoRA model readiness.
+
+**Response `200 OK`:**
+```json
+{
+  "status": "ok",
+  "database": "connected",
+  "faiss_index_loaded": true,
+  "faiss_vector_count": 1200,
+  "local_lora_loaded": true,
+  "local_base_model": "meta-llama/Llama-3.2-3B-Instruct",
+  "groq_configured": true,
+  "gemini_configured": true
+}
+```
+
+### `GET /models/status`
+Detailed capability matrix for available generation backends (`rag_groq`, `rag_gemini`, `local_lora`).
+
+---
+
+## 2. Personas (`/personas`)
+
+### `GET /personas`
+List all persona profiles.
+
+### `POST /personas`
+Create a new persona profile.
+
+**Request Body:**
+```json
+{
+  "name": "Pragmatic Staff Engineer",
+  "role_title": "Staff Backend Engineer",
+  "industry": "Developer Tools & AI Infrastructure",
+  "tone_tags": ["analytical", "candid", "concise"],
+  "hook_style": "contrarian_observation",
+  "formatting_rules": {
+    "use_emojis": false,
+    "max_hashtags": 3,
+    "short_paragraphs": true,
+    "include_cta": true
+  },
+  "sample_voice_notes": "Avoid hype. Lead with a concrete production lesson."
+}
+```
+
+### `GET /personas/{persona_id}`
+Retrieve a single persona by UUID.
+
+### `PATCH /personas/{persona_id}`
+Update persona fields.
+
+### `DELETE /personas/{persona_id}`
+Delete a persona profile (fails with `409 Conflict` if referenced by existing runs unless soft-deleted/archived).
+
+---
+
+## 3. Post Generation & Comparison (`/generate`)
+
+### `POST /generate/single`
+Generate a post using a single strategy (`rag_groq`, `rag_gemini`, or `local_lora`).
+
+**Request Body:**
+```json
+{
+  "persona_id": "550e8400-e29b-41d4-a716-446655440000",
+  "topic": "Why we replaced our monolithic prompt with retrieval-based few-shot prompting",
+  "key_points": [
+    "Static prompts drifted on long-form technical posts",
+    "FAISS top-3 retrieval improved structural consistency",
+    "Latency stayed under 2 seconds on Groq"
+  ],
+  "post_format": "technical_breakdown",
+  "target_length": "medium",
+  "strategy": "rag_groq",
+  "top_k": 3
+}
+```
+
+**Response `201 Created`:**
+```json
+{
+  "generation_run_id": "...",
+  "generated_post_id": "...",
+  "strategy": "rag_few_shot",
+  "provider": "groq",
+  "model_name": "llama-3.1-8b-instant",
+  "content": "...",
+  "metrics": {
+    "word_count": 148,
+    "char_count": 912,
+    "has_hook": true,
+    "has_cta": true,
+    "hashtag_count": 3,
+    "readability_score": 64.2,
+    "latency_ms": 1340
+  },
+  "retrieved_exemplars": [
+    {
+      "exemplar_id": "...",
+      "similarity_score": 0.84,
+      "post_format": "technical_breakdown",
+      "preview": "Most teams over-engineer their system prompt..."
+    }
+  ]
+}
+```
+
+### `POST /generate/compare`
+Execute a side-by-side comparison between Retrieval Few-Shot (`rag_groq` or `rag_gemini`) and Local Fine-Tuned LoRA (`local_lora`) for the same input.
+
+**Request Body:**
+```json
+{
+  "persona_id": "550e8400-e29b-41d4-a716-446655440000",
+  "topic": "Lessons from quantizing a 3B model for local inference",
+  "key_points": [
+    "4-bit QLoRA cut VRAM usage by over 60%",
+    "LoRA preserved formatting cadence without few-shot examples"
+  ],
+  "post_format": "technical_breakdown",
+  "target_length": "medium",
+  "rag_provider": "groq",
+  "top_k": 3
+}
+```
+
+**Response `201 Created`:**
+Returns `comparison_session_id` and an array of `results` (one for RAG Few-Shot, one for Local LoRA) with full telemetry and retrieved exemplars.
+
+---
+
+## 4. Posts & History (`/posts`)
+
+### `GET /posts`
+Paginated list of generated posts with filters (`persona_id`, `strategy`, `is_saved`, `search`).
+
+### `PATCH /posts/{post_id}`
+Save/unsave a post or update `edited_content`.
+
+### `DELETE /posts/{post_id}`
+Delete a generated post.
+
+---
+
+## 5. Exemplars & Retrieval (`/exemplars`)
+
+### `GET /exemplars`
+List indexed exemplar posts with pagination and filtering by `source_type`, `post_format`, and `topic_category`.
+
+### `POST /exemplars/search`
+Debug semantic search endpoint: returns top-$k$ FAISS matches for a query string.
+
+---
+
+## 6. Evaluation & Analytics (`/evaluations`)
+
+### `POST /evaluations/feedback`
+Submit human rating and/or comparison winner vote.
+
+**Request Body:**
+```json
+{
+  "comparison_session_id": "...",
+  "generated_post_id": "...",
+  "overall_rating": 5,
+  "hook_quality": 5,
+  "tone_alignment": 4,
+  "naturalness": 5,
+  "is_preferred_winner": true,
+  "comments": "Strong opening hook and realistic engineering tone."
+}
+```
+
+### `GET /evaluations/summary`
+Returns aggregated comparison metrics:
+- Total comparison sessions and feedback count
+- Human preference win-rate (`rag_few_shot` vs. `local_lora`)
+- Average ratings by criterion (`overall`, `hook_quality`, `tone_alignment`, `naturalness`)
+- Average latency (ms) and word count per strategy
+- Latest offline benchmark summary (if available)
+
+---
+
+## 7. Error Format
+
+All errors follow a consistent JSON envelope:
+```json
+{
+  "detail": "Persona with id '...' was not found.",
+  "error_code": "PERSONA_NOT_FOUND"
+}
+```
