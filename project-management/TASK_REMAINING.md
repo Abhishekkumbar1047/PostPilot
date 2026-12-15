@@ -15,7 +15,7 @@
 ## Phase Overview
 
 - [x] **Phase 1: Project Initialization & Documentation** *(Completed — see `TASK_COMPLETED.md`)*
-- [ ] **Phase 2: Backend Core Scaffolding & Configuration**
+- [x] **Phase 2: Backend Core Scaffolding & Configuration** *(Completed — see `TASK_COMPLETED.md`)*
   - Initialize `backend/requirements.txt`, `app/main.py`, `app/core/config.py`, `app/core/logging.py`, CORS middleware, and `/api/v1/health` + `/api/v1/models/status` endpoints.
 - [ ] **Phase 3: PostgreSQL Database Models & Alembic Migrations**
   - Configure async SQLAlchemy 2.0 engine/session (`app/db/`), initialize Alembic, implement all 7 ORM models (`persona_profiles`, `exemplar_posts`, `comparison_sessions`, `generation_runs`, `generated_posts`, `retrieval_logs`, `evaluation_feedback`), run initial migration, and create default persona seed script.
