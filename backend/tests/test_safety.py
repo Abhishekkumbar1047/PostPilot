@@ -109,3 +109,32 @@ def test_settings_rejects_out_of_bounds_values() -> None:
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None, APP_ENV="invalid_env")
+
+
+def test_database_logs_never_expose_password(caplog: pytest.LogCaptureFixture) -> None:
+    """Database engine initialization and failed health checks never log DB passwords."""
+    import asyncio
+    import logging
+
+    from app.db.session import DatabaseManager
+
+    secret_pw = "SuperSensitivePgPass987!"
+    settings = Settings(
+        _env_file=None,
+        APP_ENV="test",
+        POSTGRES_HOST="127.0.0.1",
+        POSTGRES_PORT=59999,
+        POSTGRES_USER="postpilot_user",
+        POSTGRES_PASSWORD=secret_pw,
+        DB_HEALTH_TIMEOUT=0.2,
+    )
+    manager = DatabaseManager()
+    with caplog.at_level(logging.INFO):
+        manager.initialize(settings)
+        status = asyncio.run(manager.check_health())
+        asyncio.run(manager.dispose())
+
+    assert status == "disconnected"
+    combined_logs = "\n".join(record.getMessage() for record in caplog.records)
+    assert secret_pw not in combined_logs
+    assert "postpilot_user:***@127.0.0.1:59999" in combined_logs

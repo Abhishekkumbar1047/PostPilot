@@ -28,20 +28,36 @@
 
 ---
 
-## 3. PostgreSQL Database Setup
+## 3. PostgreSQL Database Setup & Migrations
 
-Create the database and user (example using `psql`):
-```sql
-CREATE USER postpilot_user WITH PASSWORD 'your_password';
-CREATE DATABASE postpilot OWNER postpilot_user;
-GRANT ALL PRIVILEGES ON DATABASE postpilot TO postpilot_user;
-```
-
-Once backend Alembic migrations are added (Phase 3):
-```bash
-cd backend
-alembic upgrade head
-```
+1. **Install PostgreSQL 15+** locally (or run via Docker):
+   ```sql
+   CREATE USER postpilot_user WITH PASSWORD 'your_password';
+   CREATE DATABASE postpilot OWNER postpilot_user;
+   GRANT ALL PRIVILEGES ON DATABASE postpilot TO postpilot_user;
+   ```
+2. **Configure Database Environment Variables** in `.env` (copied from `.env.example`):
+   - `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
+   - `DATABASE_URL` (`postgresql+asyncpg://...`) and `DATABASE_URL_SYNC` (`postgresql+psycopg2://...`)
+   - Connection pool & timeout options: `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_POOL_RECYCLE`, `DB_CONNECT_TIMEOUT`, `DB_HEALTH_TIMEOUT`, `DB_ECHO`
+3. **Run Alembic Migrations** from `backend/` (see [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for table details):
+   ```powershell
+   cd backend
+   .\.venv\Scripts\python.exe -m alembic upgrade head
+   ```
+   Useful migration commands:
+   - Preview PostgreSQL DDL without connecting: `.\.venv\Scripts\python.exe -m alembic upgrade head --sql`
+   - Check migration history/current revision: `.\.venv\Scripts\python.exe -m alembic current`
+   - Roll back one migration: `.\.venv\Scripts\python.exe -m alembic downgrade -1`
+   - Generate a new revision after model edits: `.\.venv\Scripts\python.exe -m alembic revision --autogenerate -m "describe_change"`
+4. **Troubleshooting Database Connectivity:**
+   - Ensure PostgreSQL is listening on `POSTGRES_HOST:POSTGRES_PORT` (`5432` by default) and credentials match `.env`.
+   - If PostgreSQL is stopped, the FastAPI server still starts cleanly and `GET /api/v1/health` reports `"database": "disconnected"` without crashing or exposing credentials.
+   - Run the backend test suite (uses an isolated `aiosqlite` database and offline PostgreSQL DDL checks, safe without a live PostgreSQL instance):
+     ```powershell
+     cd backend
+     .\.venv\Scripts\python.exe -m pytest -v
+     ```
 
 ---
 

@@ -1,11 +1,10 @@
 # Current Task — PostPilot AI
 
-- **Active Phase:** None (Phase 2 / Stage 1 Completed; awaiting Git commit/push approval)
-- **Next Scheduled Phase:** Phase 3 — PostgreSQL Database Models & Alembic Migrations (Stage 2)
-- **Branch:** `feature/backend-foundation`
-- **Status:** Stage 1 verified locally; ready for review before committing and pushing
+- **Active Phase:** None (Phase 3 / Stage 2 Completed)
+- **Next Scheduled Phase:** Phase 4 — Persona & Exemplar CRUD APIs (Stage 3)
+- **Branch:** `feature/database`
+- **Status:** Stage 2 verified and ready
 
 ## Pre-Implementation Checklist for Next Phase
-1. Obtain user approval to commit and push `feature/backend-foundation`.
-2. Switch to `feature/database` (branched from `development`) before starting Phase 3 / Stage 2.
-3. Read `docs/system_design.md` and `docs/API_DOCUMENTATION.md` before implementing ORM models and Alembic migrations.
+1. Branch from `development` after Stage 2 integration.
+2. Read `docs/API_DOCUMENTATION.md` and `docs/DATABASE_SCHEMA.md` before implementing Persona & Exemplar CRUD routes.

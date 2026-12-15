@@ -36,3 +36,22 @@
   - Removed `debug=resolved_settings.DEBUG` from `FastAPI(...)` so Starlette's `ServerErrorMiddleware` invokes the registered 500 JSON exception handler rather than rendering plain-text tracebacks.
   - Reordered `request_id_ctx.reset(token)` in `RequestContextMiddleware` so access logs include the request ID, and added strict `X-Request-ID` sanitization (`^[A-Za-z0-9._-]{1,64}$`).
 - **Verification:** Live Uvicorn endpoint + safety checks and `pytest -v` (18 passed) verified after final edits.
+
+---
+
+## [2026-12-15] Phase 3 — PostgreSQL Database Models & Alembic Migrations (Stage 2)
+- **Role:** Senior Backend & Database Engineer
+- **Branch:** `feature/database`
+- **Actions Taken:**
+  - Selected SQLAlchemy 2.0 Async + `asyncpg` (runtime) + `psycopg2-binary` (Alembic sync migrations) + Alembic, matching `docs/system_design.md` and `.env.example`, with `aiosqlite` strictly for isolated automated tests.
+  - Added database pool/timeout configuration and password-masked URL builders (`effective_database_url`, `effective_database_url_sync`, `masked_database_url`) to `backend/app/core/config.py` and `.env.example`.
+  - Created `backend/app/db/base.py`, `session.py` (`DatabaseManager`), and `init_db.py`, plus generic `BaseRepository` in `backend/app/repositories/base.py`.
+  - Implemented all 7 ORM models (`PersonaProfile`, `ExemplarPost`, `ComparisonSession`, `GenerationRun`, `GeneratedPost`, `RetrievalLog`, `EvaluationFeedback`) with UUID PKs, FKs, unique/check constraints, indexes, and `JSONBCompat`.
+  - Integrated `DatabaseManager` into `app/main.py` lifespan, added `get_db` dependency (`app/api/dependencies.py`), and wired `GET /api/v1/health` to execute `SELECT 1` with graceful fallback when PostgreSQL is unavailable.
+  - Initialized Alembic (`alembic.ini`, `alembic/env.py`, `0001_initial_schema.py`) and authored `docs/DATABASE_SCHEMA.md` + updated `docs/SETUP_GUIDE.md`.
+  - Added `backend/tests/test_database.py`, `backend/tests/test_migrations.py`, and password-masking log assertions in `test_safety.py`.
+- **Fixes Applied During Testing:**
+  - Set `disable_existing_loggers=False` in `alembic/env.py` `fileConfig(...)` so running Alembic programmatically does not disable `app.*` loggers.
+  - Added `path_separator = os` in `alembic.ini` to resolve Alembic's deprecation warning.
+  - Updated `test_database_url_construction_and_masking` to account for RFC 3986 percent-encoding (`%21`) by `URL.create`.
+- **Verification:** `pytest -v` passed all 28 tests (isolated `aiosqlite` + Alembic offline PostgreSQL DDL) and live Uvicorn endpoint checks passed.
