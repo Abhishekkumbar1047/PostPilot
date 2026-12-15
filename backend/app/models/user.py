@@ -1,0 +1,42 @@
+"""ORM model for authenticated PostPilot application users."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Boolean, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+if TYPE_CHECKING:
+    from app.models.generation import ComparisonSession
+    from app.models.persona import PersonaProfile
+    from app.models.refresh_token import RefreshTokenSession
+
+
+class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Stores authenticated user accounts (`users`)."""
+
+    __tablename__ = "users"
+
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False, default="user")
+
+    personas: Mapped[list[PersonaProfile]] = relationship(
+        back_populates="user",
+        passive_deletes=True,
+    )
+    comparison_sessions: Mapped[list[ComparisonSession]] = relationship(
+        back_populates="user",
+        passive_deletes=True,
+    )
+    refresh_sessions: Mapped[list[RefreshTokenSession]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )

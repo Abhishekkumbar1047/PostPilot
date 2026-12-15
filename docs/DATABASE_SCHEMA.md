@@ -14,13 +14,48 @@ PostPilot AI uses **PostgreSQL 15+** with **SQLAlchemy 2.0 (Async)** (`asyncpg` 
 - `backend/app/db/base.py`: `Base` (`AsyncAttrs`, `DeclarativeBase`), deterministic constraint `NAMING_CONVENTION`, `JSONBCompat` (`JSONB` on PostgreSQL, `JSON` on SQLite), and `UUIDPrimaryKeyMixin` / `CreatedAtMixin` / `TimestampMixin`.
 - `backend/app/db/session.py`: `build_async_engine`, `build_session_factory`, and `DatabaseManager` (startup initialization, `SELECT 1` health probing with timeout, automatic rollback on error, and graceful shutdown pool disposal).
 - `backend/app/db/init_db.py`: `verify_database_connection` and idempotent `seed_default_personas`.
-- `backend/app/models/`: Modular ORM definitions (`persona.py`, `exemplar.py`, `generation.py`, `evaluation.py`).
-- `backend/app/repositories/base.py`: Generic async `BaseRepository[ModelT]`.
-- `backend/app/api/dependencies.py`: FastAPI `get_db` request-scoped `AsyncSession` dependency.
+- `backend/app/models/`: Modular ORM definitions (`user.py`, `refresh_token.py`, `persona.py`, `exemplar.py`, `generation.py`, `evaluation.py`).
+- `backend/app/repositories/`: Generic async `BaseRepository[ModelT]` (`base.py`), `UserRepository` (`user_repository.py`), and `RefreshTokenRepository` (`refresh_token_repository.py`).
+- `backend/app/api/dependencies.py`: FastAPI `get_db` request-scoped `AsyncSession` dependency and `get_current_user` / `get_current_active_user` Bearer JWT dependencies.
 
 ---
 
-## 3. Schema Specification (7 Tables)
+## 3. Schema Specification (9 Tables)
+
+### 3.0 `users` (`User`)
+Authenticated application user accounts (`0002_add_users_and_auth`).
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `email` | `VARCHAR(255)` | No | `UNIQUE`, `INDEX` |
+| `full_name` | `VARCHAR(150)` | No | — |
+| `hashed_password` | `VARCHAR(255)` | No | Argon2id password hash |
+| `is_active` | `BOOLEAN` | No | Default `true` |
+| `is_verified` | `BOOLEAN` | No | Default `false` |
+| `role` | `VARCHAR(32)` | No | Default `'user'` |
+| `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+| `updated_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+- **Relationships:** One-to-many with `refresh_token_sessions` (`CASCADE`), `persona_profiles`, and `comparison_sessions` (`ON DELETE SET NULL`).
+
+### 3.0.1 `refresh_token_sessions` (`RefreshTokenSession`)
+Persistent refresh-token sessions supporting rotation, revocation, and reuse detection (`0002_add_users_and_auth`).
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `user_id` | `UUID` | No | `FK -> users.id (ON DELETE CASCADE)`, `INDEX` |
+| `family_id` | `UUID` | No | `INDEX` |
+| `jti` | `VARCHAR(64)` | No | `UNIQUE`, `INDEX` |
+| `token_hash` | `VARCHAR(128)` | No | `UNIQUE` (HMAC-SHA256 digest) |
+| `expires_at` | `TIMESTAMPTZ` | No | `INDEX` |
+| `revoked_at` | `TIMESTAMPTZ` | Yes | `INDEX` |
+| `revoked_reason` | `VARCHAR(64)` | Yes | `'rotated' \| 'logout' \| 'reuse_detected'` |
+| `replaced_by_jti` | `VARCHAR(64)` | Yes | — |
+| `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+- **Relationships:** Many-to-one with `users`.
 
 ### 3.1 `persona_profiles` (`PersonaProfile`)
 Reusable author/brand writing personas.
@@ -28,6 +63,7 @@ Reusable author/brand writing personas.
 | Column | PostgreSQL Type | Nullable | Constraints / Indexes |
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY` |
+| `user_id` | `UUID` | Yes | `FK -> users.id (ON DELETE SET NULL)`, `INDEX` |
 | `name` | `VARCHAR(120)` | No | `UNIQUE`, `INDEX` |
 | `role_title` | `VARCHAR(150)` | No | — |
 | `industry` | `VARCHAR(150)` | No | — |
@@ -66,6 +102,7 @@ Groups side-by-side generation runs triggered from the same prompt.
 | Column | PostgreSQL Type | Nullable | Constraints / Indexes |
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | No | `PRIMARY KEY` |
+| `user_id` | `UUID` | Yes | `FK -> users.id (ON DELETE SET NULL)`, `INDEX` |
 | `persona_id` | `UUID` | No | `FK -> persona_profiles.id (ON DELETE RESTRICT)`, `INDEX` |
 | `topic` | `VARCHAR(500)` | No | — |
 | `key_points` | `JSONB` | No | Default `[]` |

@@ -32,11 +32,16 @@ def test_alembic_offline_postgresql_sql_generation(capsys: pytest.CaptureFixture
         "generated_posts",
         "retrieval_logs",
         "evaluation_feedback",
+        "users",
+        "refresh_token_sessions",
     ):
         assert f"CREATE TABLE {table_name}" in sql_text
 
     assert "JSONB" in sql_text
     assert "fk_comparison_sessions_winning_post_id" in sql_text
+    assert "fk_persona_profiles_user_id_users" in sql_text
+    assert "fk_comparison_sessions_user_id_users" in sql_text
+    assert "fk_refresh_token_sessions_user_id_users" in sql_text
 
 
 def test_alembic_upgrade_check_and_downgrade(tmp_path: Path) -> None:
@@ -60,6 +65,8 @@ def test_alembic_upgrade_check_and_downgrade(tmp_path: Path) -> None:
         "generated_posts",
         "retrieval_logs",
         "evaluation_feedback",
+        "users",
+        "refresh_token_sessions",
     }
     assert expected_tables.issubset(tables)
 

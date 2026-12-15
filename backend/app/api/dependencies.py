@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator
 
-from fastapi import Request
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.core.exceptions import ServiceUnavailableError
+from app.core.exceptions import ForbiddenError, ServiceUnavailableError, UnauthorizedError
+from app.core.security import decode_token
 from app.db.session import DatabaseManager
+from app.models.user import User
+from app.repositories.user_repository import UserRepository
+
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -35,3 +42,33 @@ async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
         )
     async for db_session in db_manager.session():
         yield db_session
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+) -> User:
+    """Authenticate Bearer JWT access token and return the corresponding active User."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise UnauthorizedError("Authentication credentials were not provided.")
+
+    claims = decode_token(credentials.credentials, settings, expected_type="access")
+    try:
+        user_id = uuid.UUID(str(claims["sub"]))
+    except (KeyError, ValueError) as exc:
+        raise UnauthorizedError("Invalid authentication token subject.") from exc
+
+    user = await UserRepository(db).get_by_id(user_id)
+    if user is None:
+        raise UnauthorizedError("Invalid or expired authentication token.")
+    if not user.is_active:
+        raise ForbiddenError("User account is inactive.", error_code="INACTIVE_USER")
+    return user
+
+
+async def get_current_active_user(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Alias dependency ensuring the authenticated user is active."""
+    return current_user

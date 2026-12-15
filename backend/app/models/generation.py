@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from app.models.evaluation import EvaluationFeedback
     from app.models.exemplar import ExemplarPost
     from app.models.persona import PersonaProfile
+    from app.models.user import User
 
 
 class ComparisonSession(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -30,6 +31,12 @@ class ComparisonSession(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
     __tablename__ = "comparison_sessions"
 
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     persona_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("persona_profiles.id", ondelete="RESTRICT"),
@@ -51,6 +58,7 @@ class ComparisonSession(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         nullable=True,
     )
 
+    user: Mapped[User | None] = relationship(back_populates="comparison_sessions")
     persona: Mapped[PersonaProfile] = relationship(back_populates="comparison_sessions")
     generation_runs: Mapped[list[GenerationRun]] = relationship(
         back_populates="comparison_session",

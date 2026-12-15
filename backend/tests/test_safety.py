@@ -50,6 +50,7 @@ def test_cors_blocks_untrusted_origins_and_disables_dev_fallback_in_prod() -> No
     settings = Settings(
         _env_file=None,
         APP_ENV="production",
+        SECRET_KEY="prod-cors-test-secret-key-at-least-32-chars",
         FRONTEND_URL="https://app.postpilot.ai",
         CORS_ORIGINS="",
     )

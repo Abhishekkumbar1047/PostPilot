@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
     SECRET_KEY: str = "change-me-to-a-secure-random-string"
+    JWT_ALGORITHM: Literal["HS256"] = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=1, le=1440)
+    REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1, le=90)
+    JWT_ISSUER: str = "postpilot-api"
 
     # --- CORS & Frontend ---
     FRONTEND_URL: str = "http://localhost:5173"
@@ -130,6 +134,24 @@ class Settings(BaseSettings):
     def is_hf_configured(self) -> bool:
         """Return True if a non-placeholder Hugging Face token is configured."""
         return _is_configured_secret(self.HF_TOKEN)
+
+    @property
+    def is_secret_key_configured(self) -> bool:
+        """Return True if SECRET_KEY is strong, non-placeholder, and >= 32 chars."""
+        cleaned = self.SECRET_KEY.strip()
+        return (
+            _is_configured_secret(cleaned)
+            and len(cleaned) >= 32
+            and len(set(cleaned)) >= 8
+        )
+
+    def validate_runtime_security(self) -> None:
+        """Fail fast if production or staging runs without a strong SECRET_KEY."""
+        if self.APP_ENV in {"production", "staging"} and not self.is_secret_key_configured:
+            raise RuntimeError(
+                f"{self.APP_ENV.capitalize()} SECRET_KEY must be configured with at least "
+                "32 non-placeholder characters and sufficient entropy."
+            )
 
     def build_postgres_url(self, *, async_driver: bool = True) -> str:
         """Construct a PostgreSQL SQLAlchemy URL safely from component settings."""

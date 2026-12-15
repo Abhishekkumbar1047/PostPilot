@@ -55,3 +55,21 @@
   - Added `path_separator = os` in `alembic.ini` to resolve Alembic's deprecation warning.
   - Updated `test_database_url_construction_and_masking` to account for RFC 3986 percent-encoding (`%21`) by `URL.create`.
 - **Verification:** `pytest -v` passed all 28 tests (isolated `aiosqlite` + Alembic offline PostgreSQL DDL) and live Uvicorn endpoint checks passed.
+
+---
+
+## [2026-12-15] Stage 3 — Authentication & Security Hardening
+- **Role:** Senior Backend & Security Engineer
+- **Branch:** `feature/authentication`
+- **Scope:** 29 files (19 modified, 10 new)
+- **Actions Taken:**
+  - Added `PyJWT`, `pwdlib[argon2]`, and `email-validator` to `backend/requirements.txt` and JWT settings (`JWT_ALGORITHM=HS256`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `JWT_ISSUER`, `is_secret_key_configured`, `validate_runtime_security`) to `config.py` and `.env.example`.
+  - Wired `settings.validate_runtime_security()` into FastAPI `lifespan` (`backend/app/main.py`) before `db_manager.initialize(settings)` so `production` and `staging` fail fast if `SECRET_KEY` is missing, a template placeholder, `< 32` characters, or `< 8` distinct characters (while preserving `development`/`test` defaults).
+  - Implemented `backend/app/core/security.py` (Argon2id hashing, HMAC-SHA256 refresh token hashing, timing-safe dummy verification, strict HS256-only JWT encode/decode, issuer/required claims validation, and shared `validate_runtime_security()` enforcement).
+  - Implemented `User` (`app/models/user.py`) and `RefreshTokenSession` (`app/models/refresh_token.py`) ORM models, nullable `user_id` ownership FKs on `PersonaProfile` and `ComparisonSession`, and Alembic migration `0002_add_users_and_auth.py`.
+  - Implemented `UserRepository`, `RefreshTokenRepository` (atomic conditional rotation and family revocation), `schemas/auth.py`, `AuthService` (token reuse detection + logout revocation), `get_current_user` / `get_current_active_user`, and `/api/v1/auth/{register,login,refresh,logout,me}` endpoints.
+  - Added `backend/tests/test_auth.py`, updated `backend/tests/test_migrations.py` and `backend/tests/test_safety.py`, and updated docs (`API_DOCUMENTATION.md`, `DATABASE_SCHEMA.md`).
+- **Verification:** `pytest -v` returned `36 passed, 0 failed, 0 skipped` (`1` upstream Starlette `httpx2` warning); Alembic offline PostgreSQL DDL, isolated migration upgrade/check/downgrade, live Uvicorn smoke check, and Git diff inspection passed locally on `feature/authentication`.
+- **Remaining Limitations:**
+  - Authentication rate limiting on `/auth/login`, `/auth/register`, and `/auth/refresh` is still required before public deployment.
+  - Live PostgreSQL migration/runtime verification remains pending (no live PostgreSQL/Docker service running locally).
