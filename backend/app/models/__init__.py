@@ -10,9 +10,13 @@ from app.models.generation import (
     RetrievalLog,
 )
 from app.models.persona import PersonaProfile
+from app.models.refresh_token import RefreshTokenSession
+from app.models.user import User
 
 __all__ = [
     "Base",
+    "User",
+    "RefreshTokenSession",
     "PersonaProfile",
     "ExemplarPost",
     "ComparisonSession",
