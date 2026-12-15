@@ -29,6 +29,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.APP_ENV,
         settings.API_V1_PREFIX,
     )
+    settings.validate_runtime_security()
     db_manager.initialize(settings)
     db_status = await db_manager.check_health()
     logger.info("Database readiness at startup: %s", db_status)

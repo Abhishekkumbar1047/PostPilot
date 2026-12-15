@@ -111,3 +111,47 @@
 - **Verification Performed:**
   - Ran `pytest -v` in `backend/`: all 28 tests passed using isolated `aiosqlite` databases and Alembic offline PostgreSQL DDL generation (PostgreSQL server is not installed/running locally, so live PostgreSQL server execution could not be performed; disconnected-DB graceful behavior was verified against an unreachable port).
   - Verified live Uvicorn server startup, `/`, `/api/v1/health`, `/api/v1/models/status`, `/docs`, `/redoc`, `/api/v1/openapi.json`, CORS, and `X-Request-ID` sanitization.
+
+---
+
+## Stage 3: Authentication & Security Hardening (`feature/authentication`)
+- **Status:** Completed locally (pending commit/push approval)
+- **Completed At:** 2026-12-15
+- **Branch:** `feature/authentication`
+- **Summary:** Implemented Argon2id password hashing (`pwdlib`), strict `HS256`-only JWT access/refresh tokens (`PyJWT`), fail-fast JWT `SECRET_KEY` startup validation for `production` and `staging` executed before database initialization in FastAPI `lifespan`, `User` and `RefreshTokenSession` ORM models + nullable ownership links on `persona_profiles` and `comparison_sessions`, Alembic migration `0002_add_users_and_auth`, `UserRepository`, `RefreshTokenRepository` (atomic conditional rotation + family revocation on reuse), `AuthService`, `/api/v1/auth/{register,login,refresh,logout,me}`, `get_current_user` / `get_current_active_user` dependencies, documentation updates, and automated unit/API/migration/concurrency/security tests.
+- **Files Created / Modified (29 files):**
+  - `.env.example`
+  - `backend/requirements.txt`
+  - `backend/app/core/config.py`
+  - `backend/app/core/security.py`
+  - `backend/app/main.py`
+  - `backend/app/models/__init__.py`
+  - `backend/app/models/user.py`
+  - `backend/app/models/refresh_token.py`
+  - `backend/app/models/persona.py`
+  - `backend/app/models/generation.py`
+  - `backend/alembic/versions/0002_add_users_and_auth.py`
+  - `backend/app/repositories/__init__.py`
+  - `backend/app/repositories/user_repository.py`
+  - `backend/app/repositories/refresh_token_repository.py`
+  - `backend/app/schemas/__init__.py`
+  - `backend/app/schemas/auth.py`
+  - `backend/app/services/__init__.py`
+  - `backend/app/services/auth_service.py`
+  - `backend/app/api/dependencies.py`
+  - `backend/app/api/v1/router.py`
+  - `backend/app/api/v1/endpoints/auth.py`
+  - `backend/tests/test_auth.py`
+  - `backend/tests/test_migrations.py`
+  - `backend/tests/test_safety.py`
+  - `docs/API_DOCUMENTATION.md`
+  - `docs/DATABASE_SCHEMA.md`
+  - `project-management/CURRENT_TASK.md`
+  - `project-management/TASK_COMPLETED.md`
+  - `project-management/DEVELOPMENT_LOG.md`
+- **Verification Performed:**
+  - Ran `pytest -v` in `backend/`: `36 passed, 0 failed, 0 skipped` (`1` upstream Starlette `httpx2` warning) using isolated `aiosqlite` databases and Alembic offline PostgreSQL DDL generation.
+  - Verified Alembic offline PostgreSQL DDL generation for `0001` + `0002` and live Uvicorn OpenAPI exposure of `/api/v1/auth/*` locally.
+- **Remaining Limitations:**
+  - Authentication rate limiting on `/auth/login`, `/auth/register`, and `/auth/refresh` is still required before public deployment.
+  - Live PostgreSQL migration/runtime verification remains pending (PostgreSQL/Docker not running locally).

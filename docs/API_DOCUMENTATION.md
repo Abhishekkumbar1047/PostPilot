@@ -30,6 +30,30 @@ Detailed capability matrix for available generation backends (`rag_groq`, `rag_g
 
 ---
 
+## 1.5 Authentication (`/auth`)
+
+### `POST /auth/register`
+Create a new user account and return the user profile plus JWT access and refresh tokens (`201 Created`).
+- Request fields: `email`, `full_name` (min 2 chars), `password` (min 8 chars, at least 1 letter and 1 digit).
+- Duplicate email returns `409 Conflict` (`error_code: "EMAIL_ALREADY_EXISTS"`).
+
+### `POST /auth/login`
+Authenticate email/password credentials and return `TokenResponse` (`access_token`, `refresh_token`, `token_type: "bearer"`, `expires_in`).
+- Invalid credentials return `401 Unauthorized` (`error_code: "INVALID_CREDENTIALS"`).
+- Inactive accounts return `403 Forbidden` (`error_code: "INACTIVE_USER"`).
+
+### `POST /auth/refresh`
+Exchange a valid `refresh_token` for a rotated access and refresh token pair (`200 OK`).
+- Validates against the persistent `refresh_token_sessions` table, atomically rotates the token, and revokes the entire session family (`401 TOKEN_REUSE_DETECTED`) if reuse of an already-rotated token is detected.
+
+### `POST /auth/logout`
+Revoke the refresh-token session family associated with the supplied `refresh_token` (`200 OK`).
+
+### `GET /auth/me`
+Return the authenticated user's profile (`UserResponse`) using `Authorization: Bearer <access_token>`.
+
+---
+
 ## 2. Personas (`/personas`)
 
 ### `GET /personas`
