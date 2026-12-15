@@ -30,9 +30,9 @@
   - Implemented custom `AppException` hierarchy and global JSON error handlers (`app/core/exceptions.py`).
   - Implemented `app/api/dependencies.py`, `app/schemas/health.py`, `app/api/v1/router.py`, and `app/api/v1/endpoints/health.py` (`/api/v1/health`, `/api/v1/models/status`).
   - Implemented FastAPI factory and lifespan hooks in `app/main.py` with `CORSMiddleware` and OpenAPI docs (`/docs`, `/redoc`, `/api/v1/openapi.json`).
-  - Added 14 automated tests across `backend/tests/test_config.py`, `backend/tests/test_health_and_models.py`, and `backend/tests/test_exceptions_and_logging.py`.
+  - Added 18 automated tests across `backend/tests/test_config.py`, `backend/tests/test_health_and_models.py`, `backend/tests/test_exceptions_and_logging.py`, and `backend/tests/test_safety.py` (covering secret masking, CORS untrusted origin blocking, `X-Request-ID` sanitization, and settings bounds validation).
 - **Fixes Applied During Testing:**
   - Updated `get_app_settings` to read `request.app.state.settings` before falling back to `get_settings()` so isolated test/factory settings resolve properly through `Depends`.
   - Removed `debug=resolved_settings.DEBUG` from `FastAPI(...)` so Starlette's `ServerErrorMiddleware` invokes the registered 500 JSON exception handler rather than rendering plain-text tracebacks.
-  - Reordered `request_id_ctx.reset(token)` in `RequestContextMiddleware` so access logs include the request ID.
-- **Verification:** Live Uvicorn endpoint smoke test and `pytest -v` (14 passed) verified after final edits.
+  - Reordered `request_id_ctx.reset(token)` in `RequestContextMiddleware` so access logs include the request ID, and added strict `X-Request-ID` sanitization (`^[A-Za-z0-9._-]{1,64}$`).
+- **Verification:** Live Uvicorn endpoint + safety checks and `pytest -v` (18 passed) verified after final edits.

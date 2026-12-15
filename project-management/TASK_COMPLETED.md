@@ -61,10 +61,11 @@
   - `backend/tests/test_config.py`
   - `backend/tests/test_health_and_models.py`
   - `backend/tests/test_exceptions_and_logging.py`
+  - `backend/tests/test_safety.py`
   - `project-management/CURRENT_TASK.md`
   - `project-management/TASK_COMPLETED.md`
   - `project-management/TASK_REMAINING.md`
   - `project-management/DEVELOPMENT_LOG.md`
 - **Verification Performed:**
-  - Ran `uvicorn app.main:app` on `127.0.0.1:8000` and verified `GET /`, `GET /api/v1/health`, `GET /api/v1/models/status`, `GET /docs`, `GET /redoc`, `GET /api/v1/openapi.json`, `GET /api/v1/unknown-route` (404 envelope), and `OPTIONS /api/v1/health` (CORS preflight).
-  - Ran `pytest -v` in `backend/` with all 14 tests passing.
+  - Ran `uvicorn app.main:app` on `127.0.0.1:8000` and verified `GET /`, `GET /api/v1/health`, `GET /api/v1/models/status`, `GET /docs`, `GET /redoc`, `GET /api/v1/openapi.json`, `GET /api/v1/unknown-route` (404 envelope), `OPTIONS /api/v1/health` (CORS preflight), untrusted origin rejection, and `X-Request-ID` sanitization.
+  - Ran `pytest -v` in `backend/` with all 18 tests passing.

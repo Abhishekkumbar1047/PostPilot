@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 
@@ -13,12 +14,21 @@ from app.core.logging import get_logger, request_id_ctx
 
 logger = get_logger(__name__)
 
+_SAFE_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def _sanitize_request_id(raw_value: str | None) -> str:
+    """Validate caller-supplied X-Request-ID to prevent log/header injection."""
+    if raw_value and _SAFE_REQUEST_ID_PATTERN.fullmatch(raw_value):
+        return raw_value
+    return str(uuid.uuid4())
+
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
     """Attach a correlation ID to each request and log completion latency."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        request_id = _sanitize_request_id(request.headers.get("X-Request-ID"))
         request.state.request_id = request_id
         token = request_id_ctx.set(request_id)
         start_time = time.perf_counter()
