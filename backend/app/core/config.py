@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL, make_url
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -64,6 +65,13 @@ class Settings(BaseSettings):
     DATABASE_URL_SYNC: str = (
         "postgresql+psycopg2://postpilot_user:change-me-db-password@localhost:5432/postpilot"
     )
+    DB_POOL_SIZE: int = Field(default=5, ge=1, le=100)
+    DB_MAX_OVERFLOW: int = Field(default=10, ge=0, le=100)
+    DB_POOL_TIMEOUT: int = Field(default=30, ge=1, le=300)
+    DB_POOL_RECYCLE: int = Field(default=1800, ge=60, le=86400)
+    DB_CONNECT_TIMEOUT: int = Field(default=5, ge=1, le=60)
+    DB_HEALTH_TIMEOUT: float = Field(default=0.5, gt=0.05, le=10.0)
+    DB_ECHO: bool = False
 
     # --- External LLM APIs ---
     GROQ_API_KEY: str = ""
@@ -122,6 +130,59 @@ class Settings(BaseSettings):
     def is_hf_configured(self) -> bool:
         """Return True if a non-placeholder Hugging Face token is configured."""
         return _is_configured_secret(self.HF_TOKEN)
+
+    def build_postgres_url(self, *, async_driver: bool = True) -> str:
+        """Construct a PostgreSQL SQLAlchemy URL safely from component settings."""
+        drivername = "postgresql+asyncpg" if async_driver else "postgresql+psycopg2"
+        url = URL.create(
+            drivername=drivername,
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        )
+        return url.render_as_string(hide_password=False)
+
+    @property
+    def effective_database_url(self) -> str:
+        """Return explicit DATABASE_URL if set, otherwise build async URL from POSTGRES_*."""
+        if "DATABASE_URL" in self.model_fields_set and self.DATABASE_URL.strip():
+            return self.DATABASE_URL.strip()
+        postgres_fields = {
+            "POSTGRES_HOST",
+            "POSTGRES_PORT",
+            "POSTGRES_DB",
+            "POSTGRES_USER",
+            "POSTGRES_PASSWORD",
+        }
+        if postgres_fields & self.model_fields_set:
+            return self.build_postgres_url(async_driver=True)
+        return self.DATABASE_URL.strip() or self.build_postgres_url(async_driver=True)
+
+    @property
+    def effective_database_url_sync(self) -> str:
+        """Return explicit DATABASE_URL_SYNC if set, otherwise build sync URL for Alembic."""
+        if "DATABASE_URL_SYNC" in self.model_fields_set and self.DATABASE_URL_SYNC.strip():
+            return self.DATABASE_URL_SYNC.strip()
+        postgres_fields = {
+            "POSTGRES_HOST",
+            "POSTGRES_PORT",
+            "POSTGRES_DB",
+            "POSTGRES_USER",
+            "POSTGRES_PASSWORD",
+        }
+        if postgres_fields & self.model_fields_set:
+            return self.build_postgres_url(async_driver=False)
+        return self.DATABASE_URL_SYNC.strip() or self.build_postgres_url(async_driver=False)
+
+    @property
+    def masked_database_url(self) -> str:
+        """Return database URL with password redacted for safe diagnostics."""
+        try:
+            return make_url(self.effective_database_url).render_as_string(hide_password=True)
+        except Exception:
+            return "<unparseable-database-url>"
 
     def resolve_project_path(self, path_value: str) -> Path:
         """Resolve a configured relative path against the repository root."""

@@ -13,6 +13,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import RequestContextMiddleware
+from app.db.session import DatabaseManager
 
 
 @asynccontextmanager
@@ -20,6 +21,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage application startup and shutdown lifecycle hooks."""
     logger = get_logger("app.lifecycle")
     settings: Settings = app.state.settings
+    db_manager: DatabaseManager = app.state.db
     logger.info(
         "Starting %s v%s (env=%s, api_prefix=%s)",
         settings.APP_NAME,
@@ -27,8 +29,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.APP_ENV,
         settings.API_V1_PREFIX,
     )
-    yield
-    logger.info("Shutting down %s", settings.APP_NAME)
+    db_manager.initialize(settings)
+    db_status = await db_manager.check_health()
+    logger.info("Database readiness at startup: %s", db_status)
+    try:
+        yield
+    finally:
+        await db_manager.dispose()
+        logger.info("Shutting down %s", settings.APP_NAME)
 
 
 def create_application(settings: Settings | None = None) -> FastAPI:
@@ -49,6 +57,7 @@ def create_application(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.settings = resolved_settings
+    application.state.db = DatabaseManager()
 
     # Middleware ordering: CORSMiddleware outermost so error/preflight responses include CORS headers
     application.add_middleware(RequestContextMiddleware)

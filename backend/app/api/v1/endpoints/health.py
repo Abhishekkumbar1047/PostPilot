@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from app.api.dependencies import get_app_settings
 from app.core.config import Settings
+from app.db.session import DatabaseManager
 from app.schemas.health import (
     BackendCapabilityStatus,
     HealthResponse,
@@ -19,20 +19,12 @@ from app.schemas.health import (
 router = APIRouter()
 
 
-async def check_database_connectivity(settings: Settings) -> str:
-    """Probe PostgreSQL TCP reachability until async SQLAlchemy ORM is added in Stage 2."""
-    try:
-        _, writer = await asyncio.wait_for(
-            asyncio.open_connection(settings.POSTGRES_HOST, settings.POSTGRES_PORT),
-            timeout=0.25,
-        )
-        writer.close()
-        await writer.wait_closed()
-        return "reachable"
-    except OSError:
+async def check_database_connectivity(request: Request, settings: Settings) -> str:
+    """Check PostgreSQL connectivity via the initialized async SQLAlchemy engine."""
+    db_manager: DatabaseManager | None = getattr(request.app.state, "db", None)
+    if db_manager is None or not db_manager.is_initialized:
         return "disconnected"
-    except asyncio.TimeoutError:
-        return "disconnected"
+    return await db_manager.check_health(timeout_seconds=settings.DB_HEALTH_TIMEOUT)
 
 
 def _has_model_artifacts(path: Path) -> bool:
@@ -50,9 +42,12 @@ def _has_model_artifacts(path: Path) -> bool:
     summary="Health Check",
     description="Check API server readiness, database reachability, FAISS index, and model config.",
 )
-async def health_check(settings: Settings = Depends(get_app_settings)) -> HealthResponse:
+async def health_check(
+    request: Request,
+    settings: Settings = Depends(get_app_settings),
+) -> HealthResponse:
     """Return current backend health and subsystem readiness status."""
-    db_status = await check_database_connectivity(settings)
+    db_status = await check_database_connectivity(request, settings)
 
     return HealthResponse(
         status="ok",

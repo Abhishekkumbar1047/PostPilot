@@ -1,0 +1,148 @@
+# Database Schema & Architecture — PostPilot AI
+
+## 1. Technology Selection & Rationale
+
+PostPilot AI uses **PostgreSQL 15+** with **SQLAlchemy 2.0 (Async)** (`asyncpg` runtime driver), **Alembic** (`psycopg2-binary` synchronous driver) for schema migrations, and **`aiosqlite`** strictly for isolated automated testing when PostgreSQL is unavailable.
+
+- **Why SQLAlchemy 2.0 Async + `asyncpg`:** Integrates natively with FastAPI async request lifecycles, provides typed `Mapped` ORM models, supports connection pooling (`pool_size`, `max_overflow`, `pool_pre_ping`, `pool_recycle`), and cleanly isolates transactions via request-scoped `AsyncSession` dependencies.
+- **Why Alembic:** Provides deterministic, versioned schema migrations (`backend/alembic/versions/`) connected directly to `Settings.effective_database_url_sync` and `Base.metadata`, avoiding destructive auto-recreation.
+
+---
+
+## 2. Module Architecture (`backend/app/`)
+
+- `backend/app/db/base.py`: `Base` (`AsyncAttrs`, `DeclarativeBase`), deterministic constraint `NAMING_CONVENTION`, `JSONBCompat` (`JSONB` on PostgreSQL, `JSON` on SQLite), and `UUIDPrimaryKeyMixin` / `CreatedAtMixin` / `TimestampMixin`.
+- `backend/app/db/session.py`: `build_async_engine`, `build_session_factory`, and `DatabaseManager` (startup initialization, `SELECT 1` health probing with timeout, automatic rollback on error, and graceful shutdown pool disposal).
+- `backend/app/db/init_db.py`: `verify_database_connection` and idempotent `seed_default_personas`.
+- `backend/app/models/`: Modular ORM definitions (`persona.py`, `exemplar.py`, `generation.py`, `evaluation.py`).
+- `backend/app/repositories/base.py`: Generic async `BaseRepository[ModelT]`.
+- `backend/app/api/dependencies.py`: FastAPI `get_db` request-scoped `AsyncSession` dependency.
+
+---
+
+## 3. Schema Specification (7 Tables)
+
+### 3.1 `persona_profiles` (`PersonaProfile`)
+Reusable author/brand writing personas.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `name` | `VARCHAR(120)` | No | `UNIQUE`, `INDEX` |
+| `role_title` | `VARCHAR(150)` | No | — |
+| `industry` | `VARCHAR(150)` | No | — |
+| `tone_tags` | `JSONB` | No | Default `[]` |
+| `hook_style` | `VARCHAR(100)` | No | — |
+| `formatting_rules` | `JSONB` | No | Default `{}` |
+| `sample_voice_notes` | `TEXT` | Yes | — |
+| `is_default` | `BOOLEAN` | No | `INDEX`, default `false` |
+| `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+| `updated_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+- **Relationships:** One-to-many with `exemplar_posts`, `comparison_sessions`, and `generation_runs`.
+
+### 3.2 `exemplar_posts` (`ExemplarPost`)
+Curated public English-language and synthetic posts indexed in FAISS.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `persona_id` | `UUID` | Yes | `FK -> persona_profiles.id (ON DELETE SET NULL)`, `INDEX` |
+| `source_type` | `VARCHAR(50)` | No | `'public_dataset' \| 'synthetic' \| 'user_sample'` |
+| `dataset_name` | `VARCHAR(120)` | No | — |
+| `post_format` | `VARCHAR(64)` | No | `INDEX` |
+| `topic_category` | `VARCHAR(120)` | No | `INDEX` |
+| `content` | `TEXT` | No | — |
+| `word_count` | `INTEGER` | No | — |
+| `faiss_vector_id` | `INTEGER` | Yes | `INDEX` |
+| `metadata_json` | `JSONB` | No | Default `{}` |
+| `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+- **Relationships:** Many-to-one with `persona_profiles`; one-to-many with `retrieval_logs` (`CASCADE`).
+
+### 3.3 `comparison_sessions` (`ComparisonSession`)
+Groups side-by-side generation runs triggered from the same prompt.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `persona_id` | `UUID` | No | `FK -> persona_profiles.id (ON DELETE RESTRICT)`, `INDEX` |
+| `topic` | `VARCHAR(500)` | No | — |
+| `key_points` | `JSONB` | No | Default `[]` |
+| `post_format` | `VARCHAR(64)` | No | — |
+| `target_length` | `VARCHAR(32)` | No | — |
+| `winning_post_id` | `UUID` | Yes | Deferred `FK -> generated_posts.id (ON DELETE SET NULL)` |
+| `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+- **Relationships:** Many-to-one with `persona_profiles`; one-to-many with `generation_runs` (`CASCADE`) and `evaluation_feedback`.
+
+### 3.4 `generation_runs` (`GenerationRun`)
+Execution telemetry for every individual generation attempt.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `comparison_session_id` | `UUID` | Yes | `FK -> comparison_sessions.id (ON DELETE CASCADE)`, `INDEX` |
+| `persona_id` | `UUID` | No | `FK -> persona_profiles.id (ON DELETE RESTRICT)`, `INDEX` |
+| `strategy` | `VARCHAR(64)` | No | `INDEX` (`'rag_few_shot' \| 'local_lora' \| 'zero_shot'`) |
+| `provider` | `VARCHAR(64)` | No | — |
+| `model_name` | `VARCHAR(150)` | No | `INDEX` |
+| `adapter_version` | `VARCHAR(120)` | Yes | — |
+| `prompt_template_version` | `VARCHAR(64)` | No | — |
+| `final_prompt` | `TEXT` | No | — |
+| `latency_ms` | `INTEGER` | Yes | — |
+| `prompt_tokens` | `INTEGER` | Yes | — |
+| `completion_tokens` | `INTEGER` | Yes | — |
+| `status` | `VARCHAR(32)` | No | Default `'pending'` |
+| `error_message` | `Text` | Yes | — |
+| `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+- **Relationships:** Many-to-one with `comparison_sessions` and `persona_profiles`; one-to-one with `generated_posts` (`CASCADE`); one-to-many with `retrieval_logs` (`CASCADE`).
+
+### 3.5 `generated_posts` (`GeneratedPost`)
+Generated LinkedIn post content, optional user edits, and heuristic metrics.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `generation_run_id` | `UUID` | No | `UNIQUE`, `FK -> generation_runs.id (ON DELETE CASCADE)` |
+| `content` | `TEXT` | No | — |
+| `edited_content` | `TEXT` | Yes | — |
+| `word_count` | `INTEGER` | No | — |
+| `char_count` | `INTEGER` | No | — |
+| `has_hook` | `BOOLEAN` | No | Default `false` |
+| `has_cta` | `BOOLEAN` | No | Default `false` |
+| `hashtag_count` | `INTEGER` | No | Default `0` |
+| `readability_score` | `FLOAT` | Yes | — |
+| `is_saved` | `BOOLEAN` | No | `INDEX`, default `false` |
+| `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+| `updated_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+- **Relationships:** One-to-one with `generation_runs`; one-to-many with `evaluation_feedback` (`CASCADE`).
+
+### 3.6 `retrieval_logs` (`RetrievalLog`)
+Audit trail linking RAG generation runs to retrieved FAISS exemplars.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `generation_run_id` | `UUID` | No | `FK -> generation_runs.id (ON DELETE CASCADE)`, `INDEX` |
+| `exemplar_post_id` | `UUID` | No | `FK -> exemplar_posts.id (ON DELETE CASCADE)`, `INDEX` |
+| `rank_position` | `INTEGER` | No | `UNIQUE (generation_run_id, rank_position)` |
+| `similarity_score` | `FLOAT` | No | — |
+
+### 3.7 `evaluation_feedback` (`EvaluationFeedback`)
+Human 1–5 Likert ratings and comparison winner selections.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `generated_post_id` | `UUID` | No | `FK -> generated_posts.id (ON DELETE CASCADE)`, `INDEX` |
+| `comparison_session_id` | `UUID` | Yes | `FK -> comparison_sessions.id (ON DELETE SET NULL)`, `INDEX` |
+| `overall_rating` | `INTEGER` | No | `CHECK (overall_rating BETWEEN 1 AND 5)` |
+| `hook_quality` | `INTEGER` | No | `CHECK (hook_quality BETWEEN 1 AND 5)` |
+| `tone_alignment` | `INTEGER` | No | `CHECK (tone_alignment BETWEEN 1 AND 5)` |
+| `naturalness` | `INTEGER` | No | `CHECK (naturalness BETWEEN 1 AND 5)` |
+| `is_preferred_winner` | `BOOLEAN` | No | Default `false` |
+| `comments` | `TEXT` | Yes | — |
+| `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
