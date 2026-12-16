@@ -243,8 +243,44 @@ FastAPI request-validation failures (`422 Unprocessable Content`) include a stru
     - `GET /api/v1/posts/{post_id}` (`200 OK`) & `PATCH /api/v1/posts/{post_id}` (`200 OK`): read, edit `edited_content`/`hashtags`, and save (`is_saved`) posts owned by the authenticated user.
 - **Stage 6 AI Error Codes:**
   - `503 AI_PROVIDER_NOT_CONFIGURED` (missing backend provider key), `502 AI_PROVIDER_AUTH_ERROR`, `429 AI_RATE_LIMIT_EXCEEDED`, `504 AI_PROVIDER_TIMEOUT`, `502 AI_PROVIDER_ERROR`, `403 POST_ACCESS_DENIED`, `404 GENERATION_NOT_FOUND` / `POST_NOT_FOUND`.
-- **Pending Future-Stage Endpoints (Stages 7–11):**
+- **Pending Future-Stage Endpoints (Stages 8–11):**
   - `/api/v1/personas`, `/api/v1/generate/compare`, `GET /api/v1/posts` (full list/search/favorites), `/api/v1/exemplars`, `/api/v1/evaluations/*`, `PATCH /api/v1/auth/me`, and `/api/v1/auth/change-password` return `404` (`HTTP_404`) until later stages are implemented; the frontend renders honest pending/empty states rather than synthetic data.
 - **CORS & Frontend Configuration:**
   - Backend `CORSMiddleware` allows explicit configured origins (`FRONTEND_URL` default `http://localhost:5173`, `CORS_ORIGINS`, plus `http://127.0.0.1:5173` in `development`) with `allow_credentials=True` (no wildcard `*`).
   - Frontend reads `VITE_API_BASE_URL` (default `http://localhost:8000/api/v1`) and `VITE_API_TIMEOUT_MS` (default `15000`) via `frontend/src/services/apiClient.ts` with single-flight `/auth/refresh` rotation on `401` and caller `AbortSignal` cleanup.
+
+---
+
+## 9. Stage 7 Dataset Processing Endpoints (`/datasets`)
+
+All dataset endpoints require Bearer JWT authentication and strictly isolate records per authenticated `user_id` (`403 DATASET_ACCESS_DENIED` on cross-user access). Uploaded datasets are processed synchronously in bounded batches and never forwarded to external AI providers.
+
+- **`POST /api/v1/datasets/upload`** (`201 Created`): Multipart upload (`file`: `.csv` or `.json`, `name`: optional display name). Enforces extension, MIME, UTF-8/BOM, binary NUL-byte, size (`DATASET_MAX_UPLOAD_BYTES`), and row-count (`DATASET_MAX_RECORDS`) limits. Returns `DatasetSummaryResponse` (`completed`, `partial_success`, or `failed` when zero valid records remain) plus genuine `metadata` (`available_columns`, `normalized_columns`, `cleaning_operations`, `missing_optional_fields`, non-fabricated `topic_distribution`/`tone_distribution`/`audience_distribution`/`date_range`/`engagement_statistics`, `duplicate_groups`, `issues`).
+- **`GET /api/v1/datasets`** (`200 OK`): Paginated (`page`, `page_size`), sortable (`sort_by`: `created_at` | `name` | `total_records`, `sort_order`), filterable (`status`, `search`) list of user-owned datasets.
+- **`GET /api/v1/datasets/{dataset_id}`** (`200 OK`): Retrieve dataset summary, statistics, and row-level warnings/errors.
+- **`GET /api/v1/datasets/{dataset_id}/records`** (`200 OK`): Paginated (`page`, `page_size`) normalized `DatasetRecord` rows ordered by `source_row_number`.
+- **`POST /api/v1/datasets/{dataset_id}/reprocess`** (`200 OK`): Re-runs the full Stage 7 cleaning/normalization/deduplication pipeline from the server-side retained source file inside a transaction without duplicate inserts.
+- **`DELETE /api/v1/datasets/{dataset_id}`** (`200 OK`): Deletes dataset, cascades `dataset_records`, and removes retained storage artifacts.
+- **Stage 7 Error Codes:** `400 EMPTY_DATASET_FILE`, `400 INVALID_UTF8_ENCODING`, `400 MALFORMED_CSV`, `400 MALFORMED_JSON`, `400 UNSUPPORTED_JSON_STRUCTURE`, `400 UNSUPPORTED_FILE_FORMAT`, `413 DATASET_FILE_TOO_LARGE`, `413 DATASET_RECORD_LIMIT_EXCEEDED`, `403 DATASET_ACCESS_DENIED`, `404 DATASET_NOT_FOUND`.
+
+### Illustrative Sample Inputs (For Format Guidance Only)
+
+**Illustrative CSV example:**
+```csv
+post_content,topic_category,writing_tone,target_audience,tags,like_count,published_at
+"Keep async DB pools bounded under burst traffic.",Engineering,analytical,Developers,"#FastAPI, #PostgreSQL",42,2026-10-01
+```
+
+**Illustrative JSON example:**
+```json
+{
+  "records": [
+    {
+      "text": "Keep async DB pools bounded under burst traffic.",
+      "topic": "Engineering",
+      "hashtags": ["#FastAPI", "#PostgreSQL"],
+      "likes": 42
+    }
+  ]
+}
+```

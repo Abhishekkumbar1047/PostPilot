@@ -221,3 +221,25 @@
   - Automated verification mocked Groq and Gemini SDK clients (no live paid API calls were executed without user-supplied provider API keys).
   - Stage 7–11 backend features (dataset ingestion, FAISS RAG, LoRA fine-tuning, evaluation metrics, multi-item post history/search/favorites) remain intentionally deferred.
   - Live PostgreSQL migration (`alembic upgrade head`) and distributed multi-worker rate limiting remain deployment prerequisites.
+
+---
+
+## Stage 7: Dataset Processing (`feature/dataset-processing`)
+- **Status:** Completed and verified across backend and frontend suites
+- **Summary of Changes:**
+  - Added `python-multipart>=0.0.12,<1.0.0` in `backend/requirements.txt`, Stage 7 dataset limits/batch/storage settings in `backend/app/core/config.py`, placeholders in `.env.example`, and gitignored `backend/storage/` & `storage/` in `.gitignore`.
+  - Created `Dataset` and `DatasetRecord` ORM models (`backend/app/models/dataset.py`, `user.py`, `models/__init__.py`) and Alembic migration `0004_stage7_datasets.py` with ownership FKs, cascade deletes, indexes, and uniqueness constraints.
+  - Implemented modular dataset pipeline in `backend/app/services/datasets/` (`base.py`, `csv_processor.py`, `json_processor.py`, `cleaning.py`, `normalization.py`, `deduplication.py`, `metadata.py`, `dataset_service.py`) supporting UTF-8/BOM CSV & array/wrapper JSON, path-safe private file storage, formatting-preserving cleaning, alias normalization, numeric/date validation warnings, deterministic SHA-256 deduplication, genuine statistical metadata, and bounded batch DB persistence.
+  - Implemented authenticated, user-owned endpoints in `backend/app/api/v1/endpoints/datasets.py` (`POST /datasets/upload`, `GET /datasets`, `GET /datasets/{id}`, `GET /datasets/{id}/records`, `POST /datasets/{id}/reprocess`, `DELETE /datasets/{id}`) with `backend/app/schemas/dataset.py` and `backend/app/repositories/dataset_repository.py`.
+  - Connected `frontend/src/pages/DatasetsPage.tsx` via `frontend/src/services/datasetService.ts` and `frontend/src/types/dataset.ts` supporting CSV/JSON validation, preview, multipart upload, processing summary report, row warnings, paginated normalized records, reprocessing, search/status/sort, and modal delete confirmation.
+  - Added `backend/tests/test_stage7_datasets.py` and `frontend/src/test/datasets.test.tsx`; updated `docs/API_DOCUMENTATION.md`, `docs/SETUP_GUIDE.md`, and `docs/USER_GUIDE.md`.
+- **Verification Performed:**
+  - `backend\.venv\Scripts\python.exe -m pytest -v`: **50 passed**, 0 failed, 0 skipped (`1` upstream Starlette `httpx2` warning; isolated `aiosqlite` + Alembic `upgrade head`/`check`/`downgrade base` + offline PostgreSQL DDL generation).
+  - `npm run typecheck` (`tsc -b --noEmit`): 0 errors.
+  - `npm run lint` (`eslint .`): 0 errors (`2` `react-refresh/only-export-components` warnings in `useAuth.tsx` and `useToast.tsx`).
+  - `npm test` (`vitest run`): 5 test files passed, **25 passed**, 0 failed.
+  - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`frontend/dist/`).
+- **Remaining Limitations:**
+  - Synchronous single-request processing within configurable size/record limits (`DATASET_MAX_UPLOAD_BYTES`, `DATASET_MAX_RECORDS`).
+  - Live PostgreSQL migration execution (`alembic upgrade head`) was not performed against a live PostgreSQL server (verified via isolated SQLite + offline PostgreSQL DDL).
+  - Semantic deduplication, Sentence Transformer embeddings, and FAISS indexing remain for Stage 8.

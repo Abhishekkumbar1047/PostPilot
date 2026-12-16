@@ -1,6 +1,7 @@
 """SQLAlchemy ORM models package exporting all PostPilot entities."""
 
 from app.db.base import Base
+from app.models.dataset import Dataset, DatasetRecord
 from app.models.evaluation import EvaluationFeedback
 from app.models.exemplar import ExemplarPost
 from app.models.generation import (
@@ -17,6 +18,8 @@ __all__ = [
     "Base",
     "User",
     "RefreshTokenSession",
+    "Dataset",
+    "DatasetRecord",
     "PersonaProfile",
     "ExemplarPost",
     "ComparisonSession",

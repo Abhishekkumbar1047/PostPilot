@@ -69,6 +69,8 @@ mlruns/
 *.sqlite
 *.db
 pgdata/
+backend/storage/
+storage/
 
 # IDE & OS
 .vscode/
