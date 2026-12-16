@@ -326,3 +326,24 @@
   - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`frontend/dist/`).
 - **Remaining Limitations:**
   - Live PostgreSQL runtime migration (`alembic upgrade head`), browser visual verification, authentication rate limiting, and production deployment remain deferred to Stage 12.
+
+---
+
+## Stage 12: Final Verification, Security Hardening & Deployment Readiness (`feature/final-verification-deployment-readiness`)
+- **Status:** Completed and verified locally across backend, frontend, security hardening, and deployment documentation (live cloud hosting & live PostgreSQL execution deferred to external provisioning)
+- **Summary of Changes:**
+  - Added process-local sliding-window rate limiting (`backend/app/core/rate_limit.py`, `RateLimitError` `429` with `Retry-After`) across `POST /api/v1/auth/{register,login,refresh}` in `backend/app/api/v1/endpoints/auth.py`, guarded by `AUTH_RATE_LIMIT_ENABLED` and `AUTH_TRUST_PROXY_HEADERS` (`false` by default) in `backend/app/core/config.py` and `.env.example`.
+  - Added response security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and `Strict-Transport-Security` in `production`/`staging`) in `backend/app/core/middleware.py` and `frontend/vercel.json`, and tightened explicit CORS methods/headers/exposed headers in `backend/app/main.py`.
+  - Added `DB_SSL_MODE` (`disable`, `prefer`, `require`) asyncpg TLS propagation in `backend/app/db/session.py` and container/Kubernetes probes (`GET /api/v1/health/live`, `GET /api/v1/health/ready`) in `backend/app/api/v1/endpoints/health.py`.
+  - Optimized Vite production bundling via `manualChunks` (`vendor-react`, `vendor-charts`, `vendor-icons`) in `frontend/vite.config.ts`, eliminating Vite `> 500 kB` chunk warnings (`index` reduced to `185.93 kB`).
+  - Added Stage 12 security & readiness test suite (`backend/tests/test_stage12_hardening.py`) and comprehensive documentation (`README.md`, `docs/{SECURITY_AUDIT,ENVIRONMENT_VARIABLES,PRODUCTION_DEPLOYMENT_GUIDE,OPERATIONS_GUIDE,FINAL_TEST_REPORT}.md`, updated `API_DOCUMENTATION.md`, `DATABASE_SCHEMA.md`, `SETUP_GUIDE.md`, `USER_GUIDE.md`, and `project-management/*`).
+- **Verification Performed:**
+  - `backend\.venv\Scripts\python.exe -m pytest -v`: **68 passed**, 0 failed, 0 skipped (`69.02s`; isolated `aiosqlite`, offline PostgreSQL DDL checks, mocked AI providers, real CPU FAISS).
+  - `npm run typecheck`: 0 errors.
+  - `npm run lint`: 0 errors (`2` pre-existing `react-refresh/only-export-components` warnings in `useAuth.tsx` and `useToast.tsx`).
+  - `npm test` (`vitest run`): 9 test files passed, **32 passed**, 0 failed (mocked API flows).
+  - `npm run build` (`tsc -b && vite build`): succeeded cleanly with zero chunk warnings.
+- **Remaining External / Production Limitations:**
+  - `bandit` and `pip-audit` are absent from `backend/.venv` (run in CI/CD before deployment).
+  - Process-local rate limiters require reverse-proxy or Redis rate limiting in multi-worker / multi-instance deployments.
+  - Live PostgreSQL execution (`alembic upgrade head`), live cloud hosting deployment, browser visual inspection, and live CUDA LoRA/LLM runs remain external to this offline verification environment.

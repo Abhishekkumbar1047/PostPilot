@@ -312,3 +312,10 @@ Stores user-owned evaluation cohorts (`manual` or deterministic `stage7_import` 
 | `dedup_key` | `VARCHAR(128)` | Yes | `UNIQUE (user_id, event_type, dedup_key)` (`uq_user_activities_dedup`) |
 | `metadata_json` | `JSONB` | No | Allowlisted safe display metadata (never secrets or full post text) |
 | `created_at` | `TIMESTAMPTZ` | No | Composite index `(user_id, created_at)` (`ix_user_activities_user_created`) |
+
+---
+
+## Stage 12 Schema & Production Database Summary
+
+- **Schema Status:** No additional tables or columns were required in Stage 12 (`0008_stage11_complete_app` remains the linear Alembic `head` across all 20 tables and 8 sequential revisions `0001`–`0008`).
+- **PostgreSQL TLS & Pooling:** `build_async_engine` (`backend/app/db/session.py`) applies `DB_SSL_MODE` (`prefer` default, `require` for cloud-managed TLS in production, `disable` for local tunnels), `DB_CONNECT_TIMEOUT`, and `pool_pre_ping=True`. Live production execution (`alembic upgrade head && alembic check`) awaits provisioned cloud PostgreSQL hosting (see [docs/PRODUCTION_DEPLOYMENT_GUIDE.md](PRODUCTION_DEPLOYMENT_GUIDE.md)).

@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=1, le=1440)
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1, le=90)
     JWT_ISSUER: str = "postpilot-api"
+    AUTH_RATE_LIMIT_ENABLED: bool = True
+    AUTH_REGISTER_MAX_ATTEMPTS_PER_MINUTE: int = Field(default=10, ge=1, le=500)
+    AUTH_LOGIN_MAX_ATTEMPTS_PER_MINUTE: int = Field(default=10, ge=1, le=500)
+    AUTH_REFRESH_MAX_ATTEMPTS_PER_MINUTE: int = Field(default=30, ge=1, le=1000)
+    AUTH_TRUST_PROXY_HEADERS: bool = False
 
     # --- CORS & Frontend ---
     FRONTEND_URL: str = "http://localhost:5173"
@@ -75,6 +80,7 @@ class Settings(BaseSettings):
     DB_POOL_RECYCLE: int = Field(default=1800, ge=60, le=86400)
     DB_CONNECT_TIMEOUT: int = Field(default=5, ge=1, le=60)
     DB_HEALTH_TIMEOUT: float = Field(default=0.5, gt=0.05, le=10.0)
+    DB_SSL_MODE: Literal["disable", "prefer", "require"] = "prefer"
     DB_ECHO: bool = False
 
     # --- External LLM APIs (Stage 6 Generation & Retrieval Stages) ---

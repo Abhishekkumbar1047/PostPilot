@@ -5,7 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, status
+from fastapi.responses import JSONResponse
 
 from app.api.dependencies import get_app_settings
 from app.core.config import Settings
@@ -62,6 +63,48 @@ async def health_check(
         groq_configured=settings.is_groq_configured,
         gemini_configured=settings.is_gemini_configured,
         timestamp=datetime.now(timezone.utc),
+    )
+
+
+@router.get(
+    "/health/live",
+    summary="Liveness Probe",
+    description="Lightweight process liveness probe returning 200 when the ASGI worker responds.",
+)
+async def liveness_probe(
+    settings: Settings = Depends(get_app_settings),
+) -> dict[str, str]:
+    """Verify worker process liveness without querying external dependencies."""
+    return {
+        "status": "alive",
+        "service": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "environment": settings.APP_ENV,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@router.get(
+    "/health/ready",
+    summary="Readiness Probe",
+    description="Database readiness probe returning 200 when connected and 503 when unavailable.",
+)
+async def readiness_probe(
+    request: Request,
+    settings: Settings = Depends(get_app_settings),
+) -> JSONResponse:
+    """Verify database connectivity cleanly without exposing connection strings."""
+    db_status = await check_database_connectivity(request, settings)
+    ready = db_status == "connected"
+    return JSONResponse(
+        status_code=status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "status": "ready" if ready else "not_ready",
+            "database": db_status,
+            "groq_configured": settings.is_groq_configured,
+            "gemini_configured": settings.is_gemini_configured,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        },
     )
 
 

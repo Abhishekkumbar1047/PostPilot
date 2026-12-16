@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_app_settings, get_current_active_user, get_db
 from app.core.config import Settings
+from app.core.rate_limit import SlidingWindowRateLimiter, extract_client_ip
 from app.models.user import User
 from app.schemas.auth import (
     AuthResponse,
@@ -22,6 +23,17 @@ from app.services.auth_service import AuthService
 router = APIRouter(prefix="/auth")
 
 
+def get_auth_rate_limiter(request: Request) -> SlidingWindowRateLimiter:
+    """Return process-local per-app sliding-window rate limiter for auth endpoints."""
+    limiter: SlidingWindowRateLimiter | None = getattr(
+        request.app.state, "auth_rate_limiter", None
+    )
+    if limiter is None:
+        limiter = SlidingWindowRateLimiter(window_seconds=60.0)
+        request.app.state.auth_rate_limiter = limiter
+    return limiter
+
+
 @router.post(
     "/register",
     response_model=AuthResponse,
@@ -31,10 +43,20 @@ router = APIRouter(prefix="/auth")
 )
 async def register(
     payload: UserRegisterRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
+    limiter: SlidingWindowRateLimiter = Depends(get_auth_rate_limiter),
 ) -> AuthResponse:
     """Register a new PostPilot user account."""
+    if settings.AUTH_RATE_LIMIT_ENABLED:
+        limiter.check_and_record(
+            scope="auth_register",
+            client_key=extract_client_ip(
+                request, trust_proxy_headers=settings.AUTH_TRUST_PROXY_HEADERS
+            ),
+            max_attempts=settings.AUTH_REGISTER_MAX_ATTEMPTS_PER_MINUTE,
+        )
     return await AuthService(db, settings).register(payload)
 
 
@@ -46,10 +68,20 @@ async def register(
 )
 async def login(
     payload: UserLoginRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
+    limiter: SlidingWindowRateLimiter = Depends(get_auth_rate_limiter),
 ) -> TokenResponse:
     """Authenticate with email and password."""
+    if settings.AUTH_RATE_LIMIT_ENABLED:
+        limiter.check_and_record(
+            scope="auth_login",
+            client_key=extract_client_ip(
+                request, trust_proxy_headers=settings.AUTH_TRUST_PROXY_HEADERS
+            ),
+            max_attempts=settings.AUTH_LOGIN_MAX_ATTEMPTS_PER_MINUTE,
+        )
     return await AuthService(db, settings).login(payload)
 
 
@@ -61,10 +93,20 @@ async def login(
 )
 async def refresh_tokens(
     payload: RefreshTokenRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
+    limiter: SlidingWindowRateLimiter = Depends(get_auth_rate_limiter),
 ) -> TokenResponse:
     """Refresh JWT tokens using a valid refresh token."""
+    if settings.AUTH_RATE_LIMIT_ENABLED:
+        limiter.check_and_record(
+            scope="auth_refresh",
+            client_key=extract_client_ip(
+                request, trust_proxy_headers=settings.AUTH_TRUST_PROXY_HEADERS
+            ),
+            max_attempts=settings.AUTH_REFRESH_MAX_ATTEMPTS_PER_MINUTE,
+        )
     return await AuthService(db, settings).refresh(payload)
 
 
