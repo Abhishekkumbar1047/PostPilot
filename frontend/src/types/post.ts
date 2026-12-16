@@ -25,7 +25,7 @@ export type WritingTone =
 export type ContentLength = 'short' | 'medium' | 'long';
 export type AIProviderName = 'groq' | 'gemini';
 export type AIProviderSelection = 'auto' | AIProviderName;
-export type GenerationMode = 'standard' | 'rag_few_shot';
+export type GenerationMode = 'standard' | 'rag_few_shot' | 'local_lora';
 
 export interface Stage6GenerateRequest {
   topic: string;
@@ -43,6 +43,7 @@ export interface Stage6GenerateRequest {
   dataset_ids?: string[];
   retrieval_top_k?: number;
   similarity_threshold?: number;
+  adapter_id?: string;
 }
 
 export interface Stage6UpdatePostRequest {
@@ -62,6 +63,8 @@ export interface Stage6GenerationMetadata {
   rag_enabled?: boolean;
   retrieval_summary?: RetrievalSummary | null;
   retrieved_examples?: RetrievedExampleProvenance[];
+  adapter_id?: string | null;
+  adapter_name?: string | null;
 }
 
 export interface Stage6GeneratedPost {

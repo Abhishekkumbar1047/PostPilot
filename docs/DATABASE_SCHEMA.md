@@ -211,3 +211,48 @@ Tracks per-dataset CPU FAISS vector index status, embedding model/dimension, vec
 
 ### 4.2 `generation_runs.retrieval_metadata`
 - Nullable `JSONB` (`JSON` fallback on SQLite) column storing `generation_mode`, `rag_enabled`, requested `dataset_ids`, `retrieval_summary`, and compact `retrieved_examples` provenance for `rag_few_shot` runs without modifying Stage 2 `retrieval_logs` foreign keys.
+
+---
+
+## 5. Stage 9 Fine-Tuning Extensions (`0006_stage9_finetuning`)
+
+### 5.1 `fine_tuning_jobs` (`FineTuningJob`)
+Tracks validated LoRA/QLoRA fine-tuning jobs, split stats, hardware snapshots, execution timestamps, and errors.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `user_id` | `UUID` | No | `FK -> users.id (ON DELETE CASCADE)`, `INDEX` |
+| `source_dataset_id` | `UUID` | Yes | `FK -> datasets.id (ON DELETE SET NULL)`, `INDEX` |
+| `job_name` | `VARCHAR(200)` | No | — |
+| `method` | `VARCHAR(16)` | No | `INDEX` (`lora` \| `qlora`) |
+| `base_model` | `VARCHAR(200)` | No | — |
+| `status` | `VARCHAR(32)` | No | `INDEX` (`queued` \| `running` \| `completed` \| `failed` \| `cancelled`) |
+| `dataset_stats` | `JSONB` | No | Default `{}` |
+| `config_json` | `JSONB` | No | Default `{}` |
+| `hardware_snapshot` | `JSONB` | No | Default `{}` |
+| `metrics_json` | `JSONB` | Yes | Null until verified trainer completion |
+| `error_code` | `VARCHAR(64)` | Yes | — |
+| `error_message` | `TEXT` | Yes | — |
+| `started_at` / `completed_at` / `cancelled_at` | `TIMESTAMPTZ` | Yes | Lifecycle timestamps |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+### 5.2 `fine_tuned_adapters` (`FineTunedAdapter`)
+Tracks user-owned registered LoRA/QLoRA adapters, compatibility metadata, and private `storage_key` (omitted from API responses).
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `user_id` | `UUID` | No | `FK -> users.id (ON DELETE CASCADE)`, `INDEX` |
+| `job_id` | `UUID` | Yes | `UNIQUE`, `FK -> fine_tuning_jobs.id (ON DELETE SET NULL)` |
+| `source_dataset_id` | `UUID` | Yes | `FK -> datasets.id (ON DELETE SET NULL)`, `INDEX` |
+| `name` | `VARCHAR(200)` | No | — |
+| `method` | `VARCHAR(16)` | No | `INDEX` (`lora` \| `qlora`) |
+| `base_model` | `VARCHAR(200)` | No | — |
+| `status` | `VARCHAR(32)` | No | `INDEX` (`training` \| `ready` \| `failed` \| `deleted`) |
+| `storage_key` | `VARCHAR(255)` | Yes | Contained relative prefix `{user_id}/{adapter_id}` |
+| `config_json` | `JSONB` | No | Default `{}` |
+| `compatibility_json` | `JSONB` | No | Default `{}` |
+| `training_metrics` | `JSONB` | Yes | — |
+| `error_message` | `TEXT` | Yes | — |
+| `completed_at` / `created_at` / `updated_at` | `TIMESTAMPTZ` | Mixed | Standard timestamps |

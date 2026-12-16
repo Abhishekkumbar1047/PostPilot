@@ -36,6 +36,11 @@ from app.services.ai.base import (
 )
 from app.services.ai.prompt_builder import PromptBuilder
 from app.services.ai.provider_factory import AIProviderFactory
+from app.services.finetuning.adapter_manager import AdapterManager
+from app.services.finetuning.local_inference import (
+    BaseLocalLoRAGenerator,
+    DefaultLocalLoRAGenerator,
+)
 from app.services.rag.embedding_service import BaseEmbeddingService
 from app.services.rag.rag_service import RAGService
 from app.services.rag.retrieval_service import RetrievalPipelineResult
@@ -193,6 +198,11 @@ def _to_response(post: GeneratedPost, run: GenerationRun, *, fallback_used: bool
         for item in (meta_raw.get("retrieved_examples") or [])
         if isinstance(item, dict)
     ]
+    adapter_id_raw = meta_raw.get("adapter_id")
+    adapter_id_val = uuid.UUID(str(adapter_id_raw)) if adapter_id_raw else None
+    adapter_name_val = (
+        str(meta_raw["adapter_name"]) if meta_raw.get("adapter_name") else None
+    )
     return GeneratedPostResponse(
         generation_id=run.id,
         post_id=post.id,
@@ -225,6 +235,8 @@ def _to_response(post: GeneratedPost, run: GenerationRun, *, fallback_used: bool
             rag_enabled=rag_enabled,
             retrieval_summary=retrieval_summary,
             retrieved_examples=retrieved_examples,
+            adapter_id=adapter_id_val,
+            adapter_name=adapter_name_val,
         ),
     )
 
@@ -240,6 +252,7 @@ class GenerationService:
         provider_factory: AIProviderFactory | None = None,
         rate_limiter: InMemoryGenerationRateLimiter | None = None,
         embedding_service: BaseEmbeddingService | None = None,
+        local_lora_generator: BaseLocalLoRAGenerator | None = None,
     ) -> None:
         self.session = session
         self.settings = settings
@@ -248,6 +261,7 @@ class GenerationService:
         self.provider_factory = provider_factory or AIProviderFactory(settings)
         self.rate_limiter = rate_limiter
         self.embedding_service = embedding_service
+        self.local_lora_generator = local_lora_generator or DefaultLocalLoRAGenerator()
 
     async def _invoke_with_retries(
         self,
@@ -317,12 +331,19 @@ class GenerationService:
             self.rate_limiter.check_and_record(str(current_user.id))
 
         rag_outcome: RetrievalPipelineResult | None = None
+        selected_adapter = None
+        selected_adapter_dir = None
+
         if payload.generation_mode == "rag_few_shot":
             rag_outcome = await RAGService(
                 self.session,
                 self.settings,
                 embedding_service=self.embedding_service,
             ).prepare_generation_context(payload, current_user)
+        elif payload.generation_mode == "local_lora":
+            selected_adapter, selected_adapter_dir = await AdapterManager(
+                self.session, self.settings
+            ).resolve_ready_adapter_for_generation(payload.adapter_id, current_user)
 
         built = self.prompt_builder.build(
             topic=payload.topic,
@@ -340,14 +361,31 @@ class GenerationService:
         provider_request = ProviderGenerationRequest(
             system_instruction=built.system_instruction,
             user_prompt=built.user_prompt,
-            temperature=self.settings.AI_TEMPERATURE,
-            max_tokens=built.max_tokens,
+            temperature=(
+                self.settings.LOCAL_TEMPERATURE
+                if selected_adapter is not None
+                else self.settings.AI_TEMPERATURE
+            ),
+            max_tokens=(
+                min(built.max_tokens, self.settings.LOCAL_MAX_NEW_TOKENS)
+                if selected_adapter is not None
+                else built.max_tokens
+            ),
         )
 
-        provider_result, fallback_used = await self._execute_with_fallback(
-            requested_provider=payload.provider,
-            request=provider_request,
-        )
+        if selected_adapter is not None and selected_adapter_dir is not None:
+            provider_result = await self.local_lora_generator.generate_with_adapter(
+                adapter=selected_adapter,
+                adapter_dir=selected_adapter_dir,
+                request=provider_request,
+                settings=self.settings,
+            )
+            fallback_used = False
+        else:
+            provider_result, fallback_used = await self._execute_with_fallback(
+                requested_provider=payload.provider,
+                request=provider_request,
+            )
 
         parsed = parse_generated_output(
             provider_result.raw_text,
@@ -378,11 +416,22 @@ class GenerationService:
                 "retrieval_summary": rag_outcome.summary.model_dump(mode="json"),
                 "retrieved_examples": provenance_compact,
             }
+        elif selected_adapter is not None:
+            retrieval_metadata_json = {
+                "generation_mode": "local_lora",
+                "rag_enabled": False,
+                "adapter_id": str(selected_adapter.id),
+                "adapter_name": selected_adapter.name,
+            }
 
         strategy_name = (
             f"rag_few_shot_{provider_result.provider}"
             if rag_outcome is not None
-            else f"direct_{provider_result.provider}"
+            else (
+                f"local_lora_{selected_adapter.method}"
+                if selected_adapter is not None
+                else f"direct_{provider_result.provider}"
+            )
         )
 
         run = GenerationRun(
@@ -391,6 +440,7 @@ class GenerationService:
             strategy=strategy_name,
             provider=provider_result.provider,
             model_name=provider_result.model,
+            adapter_version=str(selected_adapter.id) if selected_adapter is not None else None,
             prompt_template_version=built.prompt_version,
             final_prompt=built.rendered_prompt,
             latency_ms=provider_result.latency_ms,
@@ -475,11 +525,18 @@ class GenerationService:
             else {}
         )
         was_rag = bool(meta_raw.get("rag_enabled")) or existing_run.strategy.startswith("rag_few_shot")
+        was_lora = (
+            str(meta_raw.get("generation_mode") or "") == "local_lora"
+            or existing_run.strategy.startswith("local_lora")
+        )
         saved_dataset_ids = [
             uuid.UUID(str(raw_id))
             for raw_id in (meta_raw.get("dataset_ids") or [])
             if raw_id
         ]
+        saved_adapter_id = (
+            uuid.UUID(str(meta_raw["adapter_id"])) if meta_raw.get("adapter_id") else None
+        )
         regen_request = GeneratePostRequest(
             topic=prev.topic or "LinkedIn Post",
             description=prev.description,
@@ -492,10 +549,13 @@ class GenerationService:
             provider=provider_choice,
             include_hashtags=bool(prev.hashtags),
             include_emojis=False,
-            generation_mode="rag_few_shot" if was_rag else "standard",
+            generation_mode=(
+                "local_lora" if was_lora else ("rag_few_shot" if was_rag else "standard")
+            ),
             dataset_ids=saved_dataset_ids or None,
             retrieval_top_k=meta_raw.get("retrieval_top_k"),
             similarity_threshold=meta_raw.get("similarity_threshold"),
+            adapter_id=saved_adapter_id,
         )
         return await self.generate_single(regen_request, current_user)
 
