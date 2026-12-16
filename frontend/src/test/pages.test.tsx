@@ -266,17 +266,34 @@ describe('PostPilot Frontend Pages & Flows', () => {
       if (url.endsWith('/generate/single')) {
         return new Response(
           JSON.stringify({
-            id: 'post-1',
+            generation_id: 'gen-1',
+            post_id: 'post-1',
             topic: 'Async SQLAlchemy Pools',
-            post_type: 'educational',
-            writing_tone: 'professional',
+            description: null,
+            target_audience: 'Software Developers',
+            tone: 'professional',
+            post_format: 'educational',
+            length: 'medium',
+            hook: 'Connection pools matter in production.',
             content: 'Connection pools matter in production.\n\n#FastAPI #PostgreSQL',
+            edited_content: null,
             hashtags: ['#FastAPI', '#PostgreSQL'],
+            call_to_action: 'How do you size your pool?',
+            provider: 'groq',
+            model: 'llama-3.1-8b-instant',
             character_count: 58,
             word_count: 7,
-            strategy: 'rag_groq',
-            is_favorite: false,
+            is_saved: false,
             created_at: '2026-12-16T08:00:00Z',
+            updated_at: '2026-12-16T08:00:00Z',
+            generation_metadata: {
+              latency_ms: 420,
+              prompt_tokens: 180,
+              completion_tokens: 90,
+              prompt_template_version: 'stage6-v1',
+              fallback_used: false,
+              requested_provider: null,
+            },
           }),
           { status: 201, headers: { 'Content-Type': 'application/json' } },
         );
@@ -296,7 +313,7 @@ describe('PostPilot Frontend Pages & Flows', () => {
     await user.click(screen.getByRole('button', { name: /Generate Post/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Connection pools matter in production/i)).toBeInTheDocument();
+      expect(screen.getByText(/Provider: groq \(llama-3.1-8b-instant\)/i)).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: /^Copy$/i }));

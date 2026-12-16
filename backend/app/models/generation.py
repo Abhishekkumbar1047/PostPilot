@@ -82,10 +82,16 @@ class GenerationRun(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         nullable=True,
         index=True,
     )
-    persona_id: Mapped[uuid.UUID] = mapped_column(
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    persona_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("persona_profiles.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
     strategy: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
@@ -103,7 +109,8 @@ class GenerationRun(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     comparison_session: Mapped[ComparisonSession | None] = relationship(
         back_populates="generation_runs"
     )
-    persona: Mapped[PersonaProfile] = relationship(back_populates="generation_runs")
+    user: Mapped[User | None] = relationship(back_populates="generation_runs")
+    persona: Mapped[PersonaProfile | None] = relationship(back_populates="generation_runs")
     generated_post: Mapped[GeneratedPost | None] = relationship(
         back_populates="generation_run",
         uselist=False,
@@ -128,6 +135,21 @@ class GeneratedPost(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         unique=True,
         nullable=False,
     )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    topic: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_audience: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    writing_tone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    post_format: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    content_length: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    hook: Mapped[str | None] = mapped_column(Text, nullable=True)
+    call_to_action: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    hashtags: Mapped[list[str] | None] = mapped_column(JSONBCompat, nullable=True)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     edited_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     word_count: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -139,6 +161,7 @@ class GeneratedPost(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_saved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
 
     generation_run: Mapped[GenerationRun] = relationship(back_populates="generated_post")
+    user: Mapped[User | None] = relationship(back_populates="generated_posts")
     evaluation_feedbacks: Mapped[list[EvaluationFeedback]] = relationship(
         back_populates="generated_post",
         cascade="all, delete-orphan",

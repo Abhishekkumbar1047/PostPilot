@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
-    from app.models.generation import ComparisonSession
+    from app.models.generation import ComparisonSession, GeneratedPost, GenerationRun
     from app.models.persona import PersonaProfile
     from app.models.refresh_token import RefreshTokenSession
 
@@ -32,6 +32,14 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         passive_deletes=True,
     )
     comparison_sessions: Mapped[list[ComparisonSession]] = relationship(
+        back_populates="user",
+        passive_deletes=True,
+    )
+    generation_runs: Mapped[list[GenerationRun]] = relationship(
+        back_populates="user",
+        passive_deletes=True,
+    )
+    generated_posts: Mapped[list[GeneratedPost]] = relationship(
         back_populates="user",
         passive_deletes=True,
     )

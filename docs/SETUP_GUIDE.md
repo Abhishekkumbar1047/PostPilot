@@ -116,9 +116,19 @@ Deployment preparation:
    Copy-Item .env.example .env.local   # Contains VITE_API_BASE_URL and VITE_API_TIMEOUT_MS=15000
    npm run dev
    ```
-4. Verify Stage 5 integration tests across both stacks:
-   - Backend (`backend/`): `.\.venv\Scripts\python.exe -m pytest -v`
+4. Verify Stage 5–6 integration tests across both stacks:
+   - Backend (`backend/`): `.\.venv\Scripts\python.exe -m pytest -v` (runs mocked Groq/Gemini provider tests and isolated `aiosqlite` + offline PostgreSQL DDL checks without real paid API calls)
    - Frontend (`frontend/`): `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`
+
+### Stage 6 AI Content Generation Configuration (Backend Only)
+
+- Provider API keys stay exclusively in backend `.env` (never add provider keys to `frontend/.env*`):
+  - `GROQ_API_KEY`: Groq Cloud API key (primary provider, `GROQ_DEFAULT_MODEL=llama-3.1-8b-instant` or `GROQ_MODEL` override such as `llama-3.3-70b-versatile`)
+  - `GEMINI_API_KEY`: Google Gemini API key (alternative provider, `GEMINI_DEFAULT_MODEL=gemini-2.0-flash` or `GEMINI_MODEL` override such as `gemini-2.5-flash`)
+  - `AI_DEFAULT_PROVIDER`: `groq` (default) or `gemini`
+  - `AI_FALLBACK_ENABLED`: `false` (default) or `true` to allow controlled fallback when default provider experiences retryable rate-limit/timeout/outage errors (explicit provider selection never silently switches)
+  - `AI_REQUEST_TIMEOUT_SECONDS=30`, `AI_MAX_RETRIES=2`, `AI_GENERATION_MAX_CALLS_PER_MINUTE=20`
+- Alembic schema revision `0003_stage6_generation_support` adds `user_id` ownership and Stage 6 generation metadata columns onto `generation_runs` and `generated_posts` (run `alembic upgrade head` against PostgreSQL before serving live requests). Real post generation requires valid non-placeholder Groq or Gemini API keys.
 
 ---
 
