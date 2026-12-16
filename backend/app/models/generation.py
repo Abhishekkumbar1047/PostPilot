@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
+    DateTime,
     Float,
     ForeignKey,
     Integer,
@@ -162,6 +164,9 @@ class GeneratedPost(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     hashtag_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     readability_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     is_saved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
 
     generation_run: Mapped[GenerationRun] = relationship(back_populates="generated_post")
     user: Mapped[User | None] = relationship(back_populates="generated_posts")

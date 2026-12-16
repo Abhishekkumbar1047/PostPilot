@@ -108,6 +108,7 @@ class UpdateGeneratedPostRequest(BaseModel):
     edited_content: str | None = Field(default=None, min_length=1, max_length=10000)
     hashtags: list[str] | None = Field(default=None, max_length=15)
     is_saved: bool | None = None
+    expected_updated_at: datetime | None = None
 
     @field_validator("edited_content")
     @classmethod
@@ -161,3 +162,25 @@ class GeneratedPostResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     generation_metadata: GenerationMetadataResponse
+
+
+PostSortBy = Literal["newest", "oldest", "recently_updated"]
+
+
+class PaginatedPostsResponse(BaseModel):
+    """Paginated generated post history returned by `GET /api/v1/posts/history`."""
+
+    items: list[GeneratedPostResponse]
+    total: int
+    page: int
+    page_size: int
+    has_next: bool
+    has_prev: bool
+
+
+class DeletePostResponse(BaseModel):
+    """Safe soft-deletion confirmation returned by `DELETE /api/v1/posts/{post_id}`."""
+
+    post_id: uuid.UUID
+    deleted: bool
+    detail: str

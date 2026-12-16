@@ -9,6 +9,11 @@ from app.schemas.auth import (
     UserRegisterRequest,
     UserResponse,
 )
+from app.schemas.dashboard import (
+    DashboardActivityResponse,
+    DashboardSummaryResponse,
+    UserActivityItemResponse,
+)
 from app.schemas.dataset import (
     DatasetDeleteResponse,
     DatasetListResponse,
@@ -43,11 +48,19 @@ from app.schemas.finetuning import (
     PrepareFineTuningDatasetRequest,
 )
 from app.schemas.generation import (
+    DeletePostResponse,
     GeneratePostRequest,
     GeneratedPostResponse,
     GenerationMetadataResponse,
+    PaginatedPostsResponse,
     RegeneratePostRequest,
     UpdateGeneratedPostRequest,
+)
+from app.schemas.user import (
+    UpdateUserPreferencesRequest,
+    UpdateUserProfileRequest,
+    UserPreferencesResponse,
+    UserPreferencesSchema,
 )
 from app.schemas.health import (
     BackendCapabilityStatus,
@@ -77,8 +90,17 @@ __all__ = [
     "GeneratePostRequest",
     "GeneratedPostResponse",
     "GenerationMetadataResponse",
+    "PaginatedPostsResponse",
+    "DeletePostResponse",
     "RegeneratePostRequest",
     "UpdateGeneratedPostRequest",
+    "DashboardSummaryResponse",
+    "DashboardActivityResponse",
+    "UserActivityItemResponse",
+    "UpdateUserProfileRequest",
+    "UserPreferencesSchema",
+    "UpdateUserPreferencesRequest",
+    "UserPreferencesResponse",
     "DatasetDeleteResponse",
     "DatasetListResponse",
     "DatasetRecordResponse",

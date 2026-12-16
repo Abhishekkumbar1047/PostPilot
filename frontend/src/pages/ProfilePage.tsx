@@ -1,22 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, UserCircle } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, UserCircle } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
-import { Badge, Input, Textarea } from '../components/ui/FormControls';
+import { Badge, Input } from '../components/ui/FormControls';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
+import { userService } from '../services/userService';
+import { ApiClientError } from '../types/api';
 import { formatDateTime, getInitials } from '../utils/validation';
 
 export const ProfilePage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { showToast } = useToast();
 
   const [fullName, setFullName] = useState(user?.full_name ?? '');
-  const [headline, setHeadline] = useState('');
-  const [industry, setIndustry] = useState('');
-  const [bio, setBio] = useState('');
   const [nameError, setNameError] = useState<string | undefined>();
-  const [pendingNotice, setPendingNotice] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (user?.full_name) {
@@ -24,22 +24,31 @@ export const ProfilePage: React.FC = () => {
     }
   }, [user?.full_name]);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     const cleaned = fullName.trim();
     if (cleaned.length < 2) {
-      setNameError('Full name must be at least 2 characters.');
+      setNameError('Full name must be at least 2 non-whitespace characters.');
       return;
     }
     setNameError(undefined);
-    const notice =
-      'Profile read (GET /api/v1/auth/me) is live. Server-side profile updates (PATCH /api/v1/auth/me) are not yet implemented in the Stage 3 backend, so changes are not saved remotely.';
-    setPendingNotice(notice);
-    showToast({
-      title: 'Profile update not yet supported',
-      description: 'Backend PATCH /api/v1/auth/me is pending.',
-      variant: 'info',
-    });
+    setSaving(true);
+    try {
+      const updated = await userService.updateProfile({ full_name: cleaned });
+      setFullName(updated.full_name);
+      await refreshUser();
+      setStatusMessage('Display name saved cleanly to your account.');
+      showToast({ title: 'Profile updated', variant: 'success' });
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.detail
+          : 'Unable to update profile right now.';
+      setStatusMessage(msg);
+      showToast({ title: 'Profile update failed', description: msg, variant: 'error' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -47,7 +56,7 @@ export const ProfilePage: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">User Profile</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Inspect your authenticated account details and professional profile settings.
+          Inspect your authenticated account details and update your display name.
         </p>
       </div>
 
@@ -95,25 +104,25 @@ export const ProfilePage: React.FC = () => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <UserCircle className="h-5 w-5 text-brand-600" />
-              Edit Profile Details
+              Account Profile Details
             </CardTitle>
             <CardDescription>
-              Uses live `/api/v1/auth/me` account data. Extended profile fields await backend API
-              support.
+              Updates persist via `/api/v1/users/me`. Email address changes remain locked without an
+              email-verification flow.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {pendingNotice && (
+            {statusMessage && (
               <div
                 role="status"
                 className="mb-4 flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900"
               >
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
-                <span>{pendingNotice}</span>
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+                <span>{statusMessage}</span>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   label="Full Name"
@@ -127,39 +136,21 @@ export const ProfilePage: React.FC = () => {
                   name="email"
                   value={user?.email ?? ''}
                   disabled
-                  helperText="Email changes are managed via authentication endpoints."
+                  helperText="Email cannot be edited without an email verification flow."
                 />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input
-                  label="Professional Title"
-                  name="headline"
-                  placeholder="e.g. Staff Backend Engineer"
-                  value={headline}
-                  onChange={(e) => setHeadline(e.target.value)}
-                />
-                <Input
-                  label="Industry"
-                  name="industry"
-                  placeholder="e.g. Developer Tools & AI"
-                  value={industry}
-                  onChange={(e) => setIndustry(e.target.value)}
-                />
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  Sensitive authentication fields (`hashed_password`, refresh token digests) are never
+                  exposed or editable here.
+                </span>
               </div>
 
-              <Textarea
-                label="Professional Bio"
-                name="bio"
-                rows={4}
-                placeholder="Describe your writing focus, expertise, and LinkedIn voice..."
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-              />
-
-              <div className="flex justify-end">
-                <Button type="submit">Save Profile Changes</Button>
-              </div>
+              <Button type="submit" isLoading={saving}>
+                Save Display Name
+              </Button>
             </form>
           </CardContent>
         </Card>

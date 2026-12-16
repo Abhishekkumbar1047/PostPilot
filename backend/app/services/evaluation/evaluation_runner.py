@@ -32,6 +32,7 @@ from app.schemas.evaluation import (
     EvaluationRunResultsResponse,
 )
 from app.schemas.generation import GeneratePostRequest
+from app.services.activity_service import ActivityService
 from app.services.ai.generation_service import GenerationService
 from app.services.ai.provider_factory import AIProviderFactory
 from app.services.evaluation.diversity import compute_corpus_diversity
@@ -242,6 +243,14 @@ class EvaluationRunnerService:
         run.status = "cancelled"
         run.cancelled_at = now
         run.completed_at = now
+        await ActivityService(self.session).record(
+            user_id=current_user.id,
+            event_type="evaluation_completed",
+            resource_type="evaluation_run",
+            resource_id=run.id,
+            dedup_key=f"eval:{run.id}",
+            metadata={"run_name": run.run_name, "status": run.status},
+        )
         await self.session.commit()
         await self.session.refresh(run)
         return to_run_response(run)
@@ -321,6 +330,14 @@ class EvaluationRunnerService:
             started_at=now,
         )
         self.session.add(run)
+        await ActivityService(self.session).record(
+            user_id=current_user.id,
+            event_type="evaluation_completed",
+            resource_type="evaluation_run",
+            resource_id=run.id,
+            dedup_key=f"eval:{run.id}",
+            metadata={"run_name": run.run_name, "status": run.status},
+        )
         await self.session.commit()
         await self.session.refresh(run)
 
@@ -484,6 +501,14 @@ class EvaluationRunnerService:
             else:
                 run.status = "completed"
 
+        await ActivityService(self.session).record(
+            user_id=current_user.id,
+            event_type="evaluation_completed",
+            resource_type="evaluation_run",
+            resource_id=run.id,
+            dedup_key=f"eval:{run.id}",
+            metadata={"run_name": run.run_name, "status": run.status},
+        )
         await self.session.commit()
         await self.session.refresh(run)
         final_results = await self.run_repo.list_results_for_run(run.id)

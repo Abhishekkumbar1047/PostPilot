@@ -307,3 +307,22 @@
   - `bert_score` (`bert-score` package absent) and un-cached `semantic_similarity` (`EVAL_ALLOW_AUTO_MODEL_DOWNLOAD=false`) report `unavailable` honestly in default CPU environment without offline HF weights.
   - Automated end-to-end runs used mocked LLM providers, mocked embedder, and mocked verified LoRA inference; live LLM benchmark scores require configured API keys / external GPU LoRA weights.
   - Live PostgreSQL runtime migration (`alembic upgrade head`) and Stages 11–12 remain pending.
+
+---
+
+## Stage 11: Complete Application Functionality, Post Management & UX (`feature/complete-application-functionality`)
+- **Status:** Completed and verified across backend (full history CRUD, SQL aggregates, persisted preferences/profile/activity, Alembic migration & security checks) and frontend suites
+- **Summary of Changes:**
+  - Extended `User` (`preferences_json`) and `GeneratedPost` (`deleted_at` soft-delete), created `UserActivity` (`user_activities` table with deduplication constraint `uq_user_activities_dedup` and user/timestamp index), and added Alembic migration `0008_stage11_complete_app.py`.
+  - Extended `GenerationRepository` with parameterized user-scoped history search/filtering/sorting/pagination (`list_user_posts`) and SQL dashboard analytics aggregation (`get_dashboard_summary_data`), and created `ActivityRepository`.
+  - Added Stage 11 schemas (`schemas/user.py`, `schemas/dashboard.py`, `PaginatedPostsResponse` & `DeletePostResponse` in `schemas/generation.py`), services (`ActivityService`, `PostService`, `UserService`, `DashboardService`), optimistic concurrency `expected_updated_at` check + activity hooks in `GenerationService` / `DatasetService` / `TrainingManager` / `EvaluationRunnerService`, and routes in `endpoints/posts.py`, `endpoints/users.py`, and `endpoints/dashboard.py` (preserving legacy Stage 5 `GET /api/v1/posts` `404` contract).
+  - Created `frontend/src/types/user.ts`, `frontend/src/utils/download.ts`, `frontend/src/services/{postService,userService,dashboardService}.ts`, and upgraded `HistoryPage.tsx`, `DashboardPage.tsx`, `ProfilePage.tsx`, `SettingsPage.tsx`, and `GeneratorPage.tsx` cleanly.
+  - Added `backend/tests/test_stage11_complete_app.py` and `frontend/src/test/stage11_app.test.tsx`; updated `test_migrations.py`, `README.md`, `docs/*`, and `project-management/*`.
+- **Verification Performed:**
+  - `backend\.venv\Scripts\python.exe -m pytest -v`: **64 passed**, 0 failed, 0 skipped (isolated SQLite DBs + mocked AI providers + Alembic `upgrade head`/`check`/`downgrade base` + offline PostgreSQL DDL checks).
+  - `npm run typecheck` (`tsc -b --noEmit`): 0 errors.
+  - `npm run lint` (`eslint .`): 0 errors (`2` pre-existing Fast Refresh warnings in `useAuth.tsx` and `useToast.tsx`).
+  - `npm test` (`vitest run`): 9 test files passed, **32 passed**, 0 failed (mocked API flows).
+  - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`frontend/dist/`).
+- **Remaining Limitations:**
+  - Live PostgreSQL runtime migration (`alembic upgrade head`), browser visual verification, authentication rate limiting, and production deployment remain deferred to Stage 12.
