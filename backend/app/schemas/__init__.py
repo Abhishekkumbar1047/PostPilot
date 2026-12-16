@@ -9,6 +9,13 @@ from app.schemas.auth import (
     UserRegisterRequest,
     UserResponse,
 )
+from app.schemas.generation import (
+    GeneratePostRequest,
+    GeneratedPostResponse,
+    GenerationMetadataResponse,
+    RegeneratePostRequest,
+    UpdateGeneratedPostRequest,
+)
 from app.schemas.health import (
     BackendCapabilityStatus,
     HealthResponse,
@@ -26,4 +33,9 @@ __all__ = [
     "BackendCapabilityStatus",
     "HealthResponse",
     "ModelsStatusResponse",
+    "GeneratePostRequest",
+    "GeneratedPostResponse",
+    "GenerationMetadataResponse",
+    "RegeneratePostRequest",
+    "UpdateGeneratedPostRequest",
 ]

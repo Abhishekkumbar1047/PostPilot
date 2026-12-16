@@ -77,11 +77,22 @@ class Settings(BaseSettings):
     DB_HEALTH_TIMEOUT: float = Field(default=0.5, gt=0.05, le=10.0)
     DB_ECHO: bool = False
 
-    # --- External LLM APIs ---
+    # --- External LLM APIs (Stage 6 Generation & Retrieval Stages) ---
     GROQ_API_KEY: str = ""
     GROQ_DEFAULT_MODEL: str = "llama-3.1-8b-instant"
+    GROQ_MODEL: str = ""
     GEMINI_API_KEY: str = ""
     GEMINI_DEFAULT_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = ""
+    AI_DEFAULT_PROVIDER: Literal["groq", "gemini"] = "groq"
+    AI_FALLBACK_ENABLED: bool = False
+    AI_REQUEST_TIMEOUT_SECONDS: float = Field(default=30.0, gt=1.0, le=180.0)
+    AI_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+    AI_TEMPERATURE: float = Field(default=0.7, ge=0.0, le=2.0)
+    AI_SHORT_MAX_TOKENS: int = Field(default=350, ge=64, le=2048)
+    AI_MEDIUM_MAX_TOKENS: int = Field(default=650, ge=128, le=4096)
+    AI_LONG_MAX_TOKENS: int = Field(default=1000, ge=256, le=4096)
+    AI_GENERATION_MAX_CALLS_PER_MINUTE: int = Field(default=20, ge=1, le=600)
 
     # --- Embeddings & FAISS Retrieval ---
     EMBEDDING_MODEL_NAME: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -129,6 +140,16 @@ class Settings(BaseSettings):
     def is_gemini_configured(self) -> bool:
         """Return True if a non-placeholder Gemini API key is configured."""
         return _is_configured_secret(self.GEMINI_API_KEY)
+
+    @property
+    def effective_groq_model(self) -> str:
+        """Return explicit GROQ_MODEL override or fall back to GROQ_DEFAULT_MODEL."""
+        return self.GROQ_MODEL.strip() or self.GROQ_DEFAULT_MODEL
+
+    @property
+    def effective_gemini_model(self) -> str:
+        """Return explicit GEMINI_MODEL override or fall back to GEMINI_DEFAULT_MODEL."""
+        return self.GEMINI_MODEL.strip() or self.GEMINI_DEFAULT_MODEL
 
     @property
     def is_hf_configured(self) -> bool:

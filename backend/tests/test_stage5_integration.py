@@ -220,12 +220,16 @@ def test_stage5_validation_inactive_user_and_unimplemented_routes(tmp_path: Path
         assert inactive_me.status_code == 403
         assert inactive_me.json()["error_code"] == "INACTIVE_USER"
 
+        # Stage 6 generation route requires authentication (never leaks content or 500)
+        unauth_gen = client.post("/api/v1/generate/single", json={})
+        assert unauth_gen.status_code == 401
+        assert unauth_gen.json()["error_code"] == "UNAUTHORIZED"
+
         # Future-stage routes cleanly return HTTP 404 JSON envelope (never 500 or mock payloads)
         for future_path, method in (
             ("/api/v1/posts", "GET"),
             ("/api/v1/exemplars", "GET"),
             ("/api/v1/evaluations/summary", "GET"),
-            ("/api/v1/generate/single", "POST"),
         ):
             resp = client.request(method, future_path)
             assert resp.status_code == 404

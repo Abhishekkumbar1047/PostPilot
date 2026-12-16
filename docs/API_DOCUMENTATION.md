@@ -232,13 +232,19 @@ FastAPI request-validation failures (`422 Unprocessable Content`) include a stru
 
 ---
 
-## 8. Stage 5 Integration Contract Status
+## 8. Stage 5–6 Live Implementation Status
 
-- **Live Integrated Endpoints (Stages 1–3 + Stage 5):**
-  - `GET /api/v1/health`, `GET /api/v1/models/status`
-  - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
-- **Pending Future-Stage Endpoints (Sections 2–6 above):**
-  - `/api/v1/personas`, `/api/v1/generate/*`, `/api/v1/posts`, `/api/v1/exemplars`, `/api/v1/evaluations/*`, `PATCH /api/v1/auth/me`, and `/api/v1/auth/change-password` return `404` (`HTTP_404`) until Stages 6–10 are implemented; the frontend renders honest pending/empty states rather than synthetic data.
+- **Live Integrated Endpoints (Stages 1–6):**
+  - Health & Readiness: `GET /api/v1/health`, `GET /api/v1/models/status`
+  - Authentication: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
+  - Stage 6 AI Generation (Requires Bearer JWT + user ownership):
+    - `POST /api/v1/generate/single` (`201 Created`): accepts `topic`, `description`, `target_audience`, `tone`, `post_format`, `length`, `keywords`, `call_to_action`, optional `provider` (`"groq"` | `"gemini"`), `include_hashtags`, `include_emojis`; returns `generation_id`, `post_id`, `hook`, `content`, `edited_content`, `hashtags`, `call_to_action`, `provider`, `model`, `character_count`, `word_count`, `is_saved`, `created_at`, `updated_at`, and non-sensitive `generation_metadata`.
+    - `POST /api/v1/generate/{generation_id}/regenerate` (`201 Created`): regenerates from an owned `generation_id` (`403 POST_ACCESS_DENIED` across users).
+    - `GET /api/v1/posts/{post_id}` (`200 OK`) & `PATCH /api/v1/posts/{post_id}` (`200 OK`): read, edit `edited_content`/`hashtags`, and save (`is_saved`) posts owned by the authenticated user.
+- **Stage 6 AI Error Codes:**
+  - `503 AI_PROVIDER_NOT_CONFIGURED` (missing backend provider key), `502 AI_PROVIDER_AUTH_ERROR`, `429 AI_RATE_LIMIT_EXCEEDED`, `504 AI_PROVIDER_TIMEOUT`, `502 AI_PROVIDER_ERROR`, `403 POST_ACCESS_DENIED`, `404 GENERATION_NOT_FOUND` / `POST_NOT_FOUND`.
+- **Pending Future-Stage Endpoints (Stages 7–11):**
+  - `/api/v1/personas`, `/api/v1/generate/compare`, `GET /api/v1/posts` (full list/search/favorites), `/api/v1/exemplars`, `/api/v1/evaluations/*`, `PATCH /api/v1/auth/me`, and `/api/v1/auth/change-password` return `404` (`HTTP_404`) until later stages are implemented; the frontend renders honest pending/empty states rather than synthetic data.
 - **CORS & Frontend Configuration:**
   - Backend `CORSMiddleware` allows explicit configured origins (`FRONTEND_URL` default `http://localhost:5173`, `CORS_ORIGINS`, plus `http://127.0.0.1:5173` in `development`) with `allow_credentials=True` (no wildcard `*`).
   - Frontend reads `VITE_API_BASE_URL` (default `http://localhost:8000/api/v1`) and `VITE_API_TIMEOUT_MS` (default `15000`) via `frontend/src/services/apiClient.ts` with single-flight `/auth/refresh` rotation on `401` and caller `AbortSignal` cleanup.

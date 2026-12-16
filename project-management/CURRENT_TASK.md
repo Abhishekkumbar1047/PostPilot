@@ -1,11 +1,11 @@
 # Current Task — PostPilot AI
 
-- **Active Phase:** Stage 5 — Complete Frontend and Backend Integration (Verified; committing and merging through `development` into `main`)
-- **Next Scheduled Phase:** Stage 6 — AI Post Generation & Persona/History Backend APIs (Phases 4, 9, 12+)
-- **Branch:** `feature/frontend-backend-integration` (branched from `main` `5e8e81f`)
-- **Status:** Stage 5 frontend-backend integration verified (`typecheck` 0 errors, `lint` 0 errors, `vitest` 21 passed, `vite build` succeeded, backend `pytest` 38 passed); deployment not executed in this stage.
+- **Active Phase:** Stage 6 — AI Content Generation (Verified with mocked Groq/Gemini providers; ready for commit & merge)
+- **Next Scheduled Phase:** Stage 7 — Dataset Processing & Management (Phases 5–7)
+- **Branch:** `feature/ai-content-generation` (branched from `main` `aa9fcd3`)
+- **Status:** Stage 6 implemented and verified (`pytest` 44 passed, `typecheck` 0 errors, `lint` 0 errors, `vitest` 23 passed, `vite build` succeeded); real live Groq/Gemini API calls require configured backend keys and were not run during automated tests.
 
 ## Pre-Implementation Checklist for Next Phase
-1. Confirm clean working tree on `main` and `development` after Stage 5 merge.
-2. Create the Stage 6 feature branch from verified `development` / `main`.
-3. Read `docs/API_DOCUMENTATION.md`, `docs/DATABASE_SCHEMA.md`, and `frontend/src/services/stageServices.ts`.
+1. Confirm clean working tree on `main` and `development` after Stage 6 merge.
+2. Create the Stage 7 feature branch from verified `development` / `main`.
+3. Inspect `docs/DATASET_GUIDE.md` and `backend/app/models/exemplar.py`.

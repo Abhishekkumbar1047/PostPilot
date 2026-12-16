@@ -109,3 +109,21 @@
 - **Remaining Limitations:**
   - Stage 6–10 backend APIs remain intentionally unimplemented and isolated behind `stageServices.ts` boundaries.
   - Live production hosting deployment, live PostgreSQL runtime verification, and browser visual automation remain out of scope for Stage 5.
+
+---
+
+## [2026-12-16] Stage 6 — AI Content Generation (Groq Primary & Gemini Alternative)
+- **Role:** AI Backend Architect & Full-Stack Engineer
+- **Branch:** `feature/ai-content-generation` (from `main` `aa9fcd3`)
+- **Actions Taken:**
+  - Installed `groq==0.37.1` and `google-genai==1.75.0` inside `backend/.venv`, recorded bounds in `backend/requirements.txt`, and extended `Settings` + `.env.example` with Stage 6 provider, timeout, retry, fallback, token-limit, and rate-safeguard configs.
+  - Built `backend/app/services/ai/` (`base.py`, `prompt_builder.py`, `groq_provider.py`, `gemini_provider.py`, `provider_factory.py`, `generation_service.py`) separating grounded LinkedIn prompt engineering, provider SDK adapters, bounded retries/explicit-choice fallback rules, and user-owned DB persistence.
+  - Extended `GenerationRun` and `GeneratedPost` (`backend/app/models/generation.py`, `user.py`) with `0003_stage6_generation_support.py`, plus `GenerationRepository`, `schemas/generation.py`, and authenticated routes in `api/v1/endpoints/generation.py`.
+  - Updated `frontend/src/types/post.ts`, added `frontend/src/services/generationService.ts`, and wired `frontend/src/pages/GeneratorPage.tsx` (custom audience, tones, formats, keywords, CTA, provider choice, inline edit, copy, regenerate, save, duplicate/abort guards, and error mapping).
+  - Created mocked Stage 6 test suites (`backend/tests/test_stage6_generation.py`, `frontend/src/test/generator.test.tsx`) and updated docs (`API_DOCUMENTATION.md`, `SETUP_GUIDE.md`, `USER_GUIDE.md`, `project-management/*`).
+- **Fixes Applied During Testing:**
+  - Fixed `TestClient` lifespan ordering in `test_stage6_generation.py` so SQLite tables initialize after `app.state.db.engine` starts.
+  - Replaced closure-narrowed callback variable with deferred holder object in `generator.test.tsx` and waited for async health telemetry badges before assertions.
+- **Verification:** Backend `pytest -v` passed (`44` passed, `0` failed, `0` skipped with mocked SDKs); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` warnings), `vitest` (`4` files, `23` tests passed), and `vite build` succeeded cleanly.
+- **Remaining Limitations:**
+  - Live paid Groq/Gemini API requests were not executed during automated tests (requires real backend keys); Stages 7–11 and live PostgreSQL runtime remain pending.
