@@ -1,19 +1,28 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Database,
+  Eye,
   FileSpreadsheet,
+  RefreshCw,
   Search,
+  Trash2,
   UploadCloud,
   X,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
-import { EmptyState, LoadingSpinner } from '../components/ui/Feedback';
+import { EmptyState, LoadingSpinner, Modal } from '../components/ui/Feedback';
 import { Badge, Input, Select } from '../components/ui/FormControls';
 import { useToast } from '../hooks/useToast';
-import { datasetService } from '../services/stageServices';
+import { datasetsApiService } from '../services/datasetService';
 import { ApiClientError } from '../types/api';
-import type { DatasetItem, LocalFilePreview } from '../types/dataset';
+import type {
+  LocalFilePreview,
+  Stage7DatasetRecord,
+  Stage7DatasetSummary,
+} from '../types/dataset';
+import { formatDateTime } from '../utils/validation';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -29,7 +38,9 @@ async function readFileText(file: File): Promise<string> {
   });
 }
 
-function parseCsvPreview(text: string): { headers: string[]; rows: Array<Record<string, string>>; totalRows: number } {
+function parseCsvPreview(
+  text: string,
+): { headers: string[]; rows: Array<Record<string, string>>; totalRows: number } {
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -50,13 +61,22 @@ function parseCsvPreview(text: string): { headers: string[]; rows: Array<Record<
   return { headers, rows, totalRows: dataLines.length };
 }
 
-function parseJsonPreview(text: string): { headers: string[]; rows: Array<Record<string, string>>; totalRows: number } {
+function parseJsonPreview(
+  text: string,
+): { headers: string[]; rows: Array<Record<string, string>>; totalRows: number } {
   const parsed: unknown = JSON.parse(text);
-  const arrayData = Array.isArray(parsed)
-    ? parsed
-    : typeof parsed === 'object' && parsed !== null
-      ? [parsed]
-      : null;
+  let arrayData: unknown[] | null = null;
+  if (Array.isArray(parsed)) {
+    arrayData = parsed;
+  } else if (typeof parsed === 'object' && parsed !== null) {
+    const recordObj = parsed as Record<string, unknown>;
+    for (const key of ['records', 'posts', 'data', 'items', 'dataset']) {
+      if (Array.isArray(recordObj[key])) {
+        arrayData = recordObj[key] as unknown[];
+        break;
+      }
+    }
+  }
 
   if (!arrayData || arrayData.length === 0) {
     throw new Error('JSON file contains no records.');
@@ -81,63 +101,139 @@ function parseJsonPreview(text: string): { headers: string[]; rows: Array<Record
   return { headers, rows, totalRows: arrayData.length };
 }
 
+function statusBadgeVariant(status: string): 'success' | 'warning' | 'danger' | 'default' {
+  if (status === 'completed') return 'success';
+  if (status === 'partial_success') return 'warning';
+  if (status === 'failed') return 'danger';
+  return 'default';
+}
+
+function formatErrorMessage(err: unknown, fallback: string): string {
+  if (!(err instanceof ApiClientError)) return fallback;
+  if (err.errorCode === 'SESSION_EXPIRED') return 'Your session has expired. Please sign in again.';
+  if (err.errorCode === 'REQUEST_TIMEOUT') return 'Request timed out before finishing processing.';
+  if (err.errorCode === 'NETWORK_ERROR') {
+    return 'Unable to reach the PostPilot backend API. Verify the server is running.';
+  }
+  return err.detail;
+}
+
 export const DatasetsPage: React.FC = () => {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
+  const detailAbortRef = useRef<AbortController | null>(null);
 
-  const [datasets, setDatasets] = useState<DatasetItem[]>([]);
+  const [datasets, setDatasets] = useState<Stage7DatasetSummary[]>([]);
   const [totalDatasets, setTotalDatasets] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [loadingList, setLoadingList] = useState(true);
-  const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<'created_at' | 'name' | 'total_records'>('created_at');
 
   const [isDragging, setIsDragging] = useState(false);
+  const [customName, setCustomName] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<LocalFilePreview | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [isUploading, setIsUploading] = useState(false);
+
+  const [selectedDataset, setSelectedDataset] = useState<Stage7DatasetSummary | null>(null);
+  const [records, setRecords] = useState<Stage7DatasetRecord[]>([]);
+  const [recordsTotal, setRecordsTotal] = useState(0);
+  const [recordsPage, setRecordsPage] = useState(1);
+  const recordsPageSize = 10;
+  const [loadingDetails, setLoadingDetails] = useState(false);
+  const [reprocessingId, setReprocessingId] = useState<string | null>(null);
+
+  const [deleteTarget, setDeleteTarget] = useState<Stage7DatasetSummary | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const loadDatasets = useCallback(
     async (signal?: AbortSignal) => {
       setLoadingList(true);
       try {
-        const res = await datasetService.listDatasets(search.trim() || undefined, signal);
+        const res = await datasetsApiService.listDatasets(
+          {
+            page,
+            page_size: pageSize,
+            sort_by: sortBy,
+            sort_order: sortBy === 'name' ? 'asc' : 'desc',
+            status: statusFilter,
+            search: search.trim() || undefined,
+          },
+          signal,
+        );
         if (!signal?.aborted) {
           setDatasets(res.items);
           setTotalDatasets(res.total);
-          setUnavailableReason(null);
+          setListError(null);
         }
       } catch (err) {
         if (err instanceof ApiClientError && err.isAborted) return;
-        setDatasets([]);
-        setTotalDatasets(0);
-        setUnavailableReason(
-          err instanceof ApiClientError && err.status !== 404 && err.status !== 0
-            ? err.detail
-            : 'Dataset & Exemplar API (/api/v1/exemplars) is scheduled for Stage 7.',
-        );
+        if (!signal?.aborted) {
+          setDatasets([]);
+          setTotalDatasets(0);
+          setListError(formatErrorMessage(err, 'Unable to load datasets.'));
+        }
       } finally {
         if (!signal?.aborted) {
           setLoadingList(false);
         }
       }
     },
-    [search],
+    [page, sortBy, statusFilter, search],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     void loadDatasets(controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      uploadAbortRef.current?.abort();
+      detailAbortRef.current?.abort();
+    };
   }, [loadDatasets]);
+
+  const loadDatasetDetailsAndRecords = async (datasetId: string, nextRecordPage = 1) => {
+    detailAbortRef.current?.abort();
+    const controller = new AbortController();
+    detailAbortRef.current = controller;
+
+    setLoadingDetails(true);
+    try {
+      const [detail, recs] = await Promise.all([
+        datasetsApiService.getDatasetDetails(datasetId, controller.signal),
+        datasetsApiService.getDatasetRecords(
+          datasetId,
+          { page: nextRecordPage, page_size: recordsPageSize },
+          controller.signal,
+        ),
+      ]);
+      if (!controller.signal.aborted) {
+        setSelectedDataset(detail);
+        setRecords(recs.items);
+        setRecordsTotal(recs.total);
+        setRecordsPage(recs.page);
+      }
+    } catch (err) {
+      if (err instanceof ApiClientError && err.isAborted) return;
+      const msg = formatErrorMessage(err, 'Unable to load dataset records.');
+      showToast({ title: 'Load failed', description: msg, variant: 'error' });
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoadingDetails(false);
+      }
+    }
+  };
 
   const inspectSelectedFile = async (file: File) => {
     setFileError(null);
     setFilePreview(null);
-    setUploadProgress(0);
 
     const lowerName = file.name.toLowerCase();
     const isCsv = lowerName.endsWith('.csv');
@@ -188,52 +284,106 @@ export const DatasetsPage: React.FC = () => {
   };
 
   const handleUpload = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || isUploading) return;
+    uploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
+
     setIsUploading(true);
-    setUploadProgress(25);
+    setFileError(null);
     try {
-      await datasetService.uploadDataset(selectedFile);
-      setUploadProgress(100);
+      const uploaded = await datasetsApiService.uploadDataset(
+        selectedFile,
+        customName.trim() || undefined,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+
       showToast({
-        title: 'Dataset uploaded',
-        description: `${selectedFile.name} submitted for processing.`,
-        variant: 'success',
+        title:
+          uploaded.status === 'failed'
+            ? 'Processed with errors'
+            : uploaded.status === 'partial_success'
+              ? 'Processed with warnings/duplicates'
+              : 'Dataset processed',
+        description: `${uploaded.name}: ${uploaded.processed_records} accepted of ${uploaded.total_records} total records.`,
+        variant: uploaded.status === 'failed' ? 'warning' : 'success',
       });
       setSelectedFile(null);
       setFilePreview(null);
+      setCustomName('');
+      setSelectedDataset(uploaded);
+      await loadDatasetDetailsAndRecords(uploaded.id, 1);
       await loadDatasets();
     } catch (err) {
-      setUploadProgress(0);
-      const detail =
-        err instanceof ApiClientError && (err.status === 404 || err.status === 0)
-          ? 'Dataset upload endpoint (/api/v1/exemplars/upload) is not yet active (scheduled for Stage 7).'
-          : err instanceof ApiClientError
-            ? err.detail
-            : 'Upload failed.';
+      if (err instanceof ApiClientError && err.isAborted) return;
+      const detail = formatErrorMessage(err, 'Dataset upload failed.');
       setFileError(detail);
-      showToast({ title: 'Upload unavailable', description: detail, variant: 'warning' });
+      showToast({ title: 'Upload failed', description: detail, variant: 'error' });
     } finally {
-      setIsUploading(false);
+      if (!controller.signal.aborted) {
+        setIsUploading(false);
+      }
     }
   };
 
-  const filteredDatasets = useMemo(() => {
-    return datasets.filter((d) => {
-      const matchesSearch =
-        !search.trim() ||
-        d.name.toLowerCase().includes(search.toLowerCase()) ||
-        d.topic_category.toLowerCase().includes(search.toLowerCase());
-      const matchesStatus = statusFilter === 'all' || d.status === statusFilter;
-      return matchesSearch && matchesStatus;
-    });
-  }, [datasets, search, statusFilter]);
+  const handleReprocess = async (dataset: Stage7DatasetSummary) => {
+    if (reprocessingId) return;
+    setReprocessingId(dataset.id);
+    try {
+      const updated = await datasetsApiService.reprocessDataset(dataset.id);
+      showToast({
+        title: 'Dataset reprocessed',
+        description: `${updated.name}: ${updated.processed_records} accepted records.`,
+        variant: 'success',
+      });
+      await loadDatasets();
+      if (selectedDataset?.id === dataset.id) {
+        await loadDatasetDetailsAndRecords(dataset.id, 1);
+      }
+    } catch (err) {
+      const detail = formatErrorMessage(err, 'Reprocessing failed.');
+      showToast({ title: 'Reprocess failed', description: detail, variant: 'error' });
+    } finally {
+      setReprocessingId(null);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await datasetsApiService.deleteDataset(deleteTarget.id);
+      showToast({
+        title: 'Dataset deleted',
+        description: `${deleteTarget.name} and its processed records were removed.`,
+        variant: 'success',
+      });
+      if (selectedDataset?.id === deleteTarget.id) {
+        setSelectedDataset(null);
+        setRecords([]);
+        setRecordsTotal(0);
+      }
+      setDeleteTarget(null);
+      await loadDatasets();
+    } catch (err) {
+      const detail = formatErrorMessage(err, 'Delete failed.');
+      showToast({ title: 'Delete failed', description: detail, variant: 'error' });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(totalDatasets / pageSize));
+  const totalRecordsPages = Math.max(1, Math.ceil(recordsTotal / recordsPageSize));
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Dataset Management</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Validate and preview CSV/JSON datasets locally and connect to Stage 7 exemplar ingestion.
+          Upload, clean, deduplicate, and normalize CSV or JSON LinkedIn datasets cleanly in
+          Stage 7.
         </p>
       </div>
 
@@ -242,11 +392,19 @@ export const DatasetsPage: React.FC = () => {
         <CardHeader>
           <CardTitle>Upload Dataset (CSV / JSON)</CardTitle>
           <CardDescription>
-            Drag and drop a `.csv` or `.json` file (max 10 MB) to inspect its structure before
-            upload.
+            Accepted formats: `.csv` and `.json` up to 10 MB. Ensure you have rights to process uploaded
+            content; files stay private to your account.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <Input
+            label="Dataset Name (Optional)"
+            name="datasetName"
+            placeholder="e.g. Engineering Leadership Q4 Samples"
+            value={customName}
+            onChange={(e) => setCustomName(e.target.value)}
+          />
+
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -265,7 +423,7 @@ export const DatasetsPage: React.FC = () => {
               Drag and drop your dataset file here, or browse from disk
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Accepted formats: CSV, JSON • Zero LinkedIn scraping policy enforced
+              CSV or JSON • Server-side cleaning, SHA-256 deduplication &amp; normalization
             </p>
             <input
               ref={fileInputRef}
@@ -305,7 +463,7 @@ export const DatasetsPage: React.FC = () => {
                   <div>
                     <p className="text-sm font-semibold text-slate-900">{filePreview.fileName}</p>
                     <p className="text-xs text-slate-500">
-                      {filePreview.fileType.toUpperCase()} • {filePreview.rowCount} rows •{' '}
+                      {filePreview.fileType.toUpperCase()} • {filePreview.rowCount} rows detected •{' '}
                       {(filePreview.fileSizeBytes / 1024).toFixed(1)} KB
                     </p>
                   </div>
@@ -314,17 +472,18 @@ export const DatasetsPage: React.FC = () => {
                   <Button
                     size="sm"
                     isLoading={isUploading}
+                    disabled={isUploading}
                     onClick={() => void handleUpload()}
                   >
-                    Upload to Backend
+                    {isUploading ? 'Processing...' : 'Upload & Process'}
                   </Button>
                   <button
                     type="button"
                     aria-label="Clear selected file"
+                    disabled={isUploading}
                     onClick={() => {
                       setSelectedFile(null);
                       setFilePreview(null);
-                      setUploadProgress(0);
                     }}
                     className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                   >
@@ -333,14 +492,9 @@ export const DatasetsPage: React.FC = () => {
                 </div>
               </div>
 
-              {uploadProgress > 0 && (
-                <div className="space-y-1">
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full bg-brand-600 transition-all"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
+              {isUploading && (
+                <div role="status" className="py-2 text-xs font-medium text-brand-700">
+                  Uploading &amp; running cleaning, deduplication, and normalization pipeline...
                 </div>
               )}
 
@@ -380,64 +534,404 @@ export const DatasetsPage: React.FC = () => {
       <Card>
         <CardHeader className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <CardTitle>Indexed Datasets &amp; Exemplars</CardTitle>
-            <CardDescription>Total records reported by backend: {totalDatasets}</CardDescription>
+            <CardTitle>Uploaded Datasets</CardTitle>
+            <CardDescription>Total datasets owned by you: {totalDatasets}</CardDescription>
           </div>
           <div className="flex flex-wrap gap-3">
             <Input
               label="Search"
-              placeholder="Filter datasets..."
+              placeholder="Filter by name..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               rightElement={<Search className="h-4 w-4 text-slate-400" />}
             />
             <Select
               label="Status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
               options={[
                 { value: 'all', label: 'All Statuses' },
-                { value: 'indexed', label: 'Indexed' },
-                { value: 'pending', label: 'Pending' },
+                { value: 'completed', label: 'Completed' },
+                { value: 'partial_success', label: 'Partial Success' },
                 { value: 'failed', label: 'Failed' },
+              ]}
+            />
+            <Select
+              label="Sort By"
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(e.target.value as 'created_at' | 'name' | 'total_records')
+              }
+              options={[
+                { value: 'created_at', label: 'Newest First' },
+                { value: 'name', label: 'Name (A-Z)' },
+                { value: 'total_records', label: 'Record Count' },
               ]}
             />
           </div>
         </CardHeader>
         <CardContent>
+          {listError && (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+            >
+              {listError}
+            </div>
+          )}
+
           {loadingList ? (
             <div className="py-12">
-              <LoadingSpinner label="Checking indexed datasets..." />
+              <LoadingSpinner label="Loading your datasets..." />
             </div>
-          ) : filteredDatasets.length > 0 ? (
-            <div className="divide-y divide-slate-100">
-              {filteredDatasets.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-4 py-3">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{item.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {item.source_type} • {item.post_format} • {item.record_count} records
-                    </p>
+          ) : datasets.length > 0 ? (
+            <div className="space-y-4">
+              <div className="divide-y divide-slate-100">
+                {datasets.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-slate-900">{item.name}</p>
+                        <Badge variant={statusBadgeVariant(item.status)}>{item.status}</Badge>
+                        <Badge variant="default">{item.file_format.toUpperCase()}</Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Total: {item.total_records} • Valid: {item.valid_records} • Accepted:{' '}
+                        {item.processed_records} • Duplicates removed: {item.duplicate_records} •
+                        Invalid: {item.invalid_records} • Uploaded {formatDateTime(item.created_at)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void loadDatasetDetailsAndRecords(item.id, 1)}
+                        leftIcon={<Eye className="h-3.5 w-3.5" />}
+                      >
+                        Inspect
+                      </Button>
+                      {item.can_reprocess && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          isLoading={reprocessingId === item.id}
+                          disabled={reprocessingId !== null}
+                          onClick={() => void handleReprocess(item)}
+                          leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                        >
+                          Reprocess
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Delete ${item.name}`}
+                        onClick={() => setDeleteTarget(item)}
+                        leftIcon={<Trash2 className="h-3.5 w-3.5 text-rose-600" />}
+                      >
+                        Delete
+                      </Button>
+                    </div>
                   </div>
-                  <Badge variant={item.status === 'indexed' ? 'success' : 'warning'}>
-                    {item.status}
-                  </Badge>
+                ))}
+              </div>
+
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-600">
+                  <span>
+                    Page {page} of {totalPages}
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => p - 1)}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => p + 1)}
+                    >
+                      Next
+                    </Button>
+                  </div>
                 </div>
-              ))}
+              )}
             </div>
           ) : (
             <EmptyState
               icon={<Database className="h-6 w-6" />}
-              badgeText={unavailableReason ? 'Pending Stage 7' : 'Empty'}
+              badgeText="Empty"
               title="No dataset records available yet"
-              description={
-                unavailableReason ??
-                'Upload and index your first curated dataset in Stage 7 to see statistics and previews.'
-              }
+              description="Upload your first CSV or JSON dataset above to clean, deduplicate, normalize, and inspect real processing results."
             />
           )}
         </CardContent>
       </Card>
+
+      {/* Processing Report & Records Preview */}
+      {selectedDataset && (
+        <Card>
+          <CardHeader className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <CardTitle>Processing Report: {selectedDataset.name}</CardTitle>
+                <Badge variant={statusBadgeVariant(selectedDataset.status)}>
+                  {selectedDataset.status}
+                </Badge>
+              </div>
+              <CardDescription>
+                File: {selectedDataset.original_filename} • Processed in{' '}
+                {selectedDataset.processing_duration_ms} ms
+              </CardDescription>
+            </div>
+            <button
+              type="button"
+              aria-label="Close dataset report"
+              onClick={() => {
+                setSelectedDataset(null);
+                setRecords([]);
+              }}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            {loadingDetails ? (
+              <LoadingSpinner label="Loading dataset details and normalized records..." />
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-5">
+                  <div className="rounded-xl border border-slate-200 bg-surface-50 p-3">
+                    <p className="text-xs text-slate-500">Total Records</p>
+                    <p className="mt-1 text-lg font-bold text-slate-900">
+                      {selectedDataset.total_records}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-surface-50 p-3">
+                    <p className="text-xs text-slate-500">Valid Records</p>
+                    <p className="mt-1 text-lg font-bold text-slate-900">
+                      {selectedDataset.valid_records}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-surface-50 p-3">
+                    <p className="text-xs text-slate-500">Accepted Records</p>
+                    <p className="mt-1 text-lg font-bold text-emerald-700">
+                      {selectedDataset.processed_records}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-surface-50 p-3">
+                    <p className="text-xs text-slate-500">Duplicates Removed</p>
+                    <p className="mt-1 text-lg font-bold text-amber-700">
+                      {selectedDataset.duplicate_records}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-surface-50 p-3">
+                    <p className="text-xs text-slate-500">Invalid Records</p>
+                    <p className="mt-1 text-lg font-bold text-rose-700">
+                      {selectedDataset.invalid_records}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Metadata summary */}
+                <div className="grid gap-4 text-xs md:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 p-3.5">
+                    <p className="font-semibold text-slate-800">Columns &amp; Cleaning Summary</p>
+                    <p className="mt-1.5 text-slate-600">
+                      Available columns:{' '}
+                      {(selectedDataset.metadata.available_columns ?? []).join(', ') || 'None'}
+                    </p>
+                    <p className="mt-1 text-slate-600">
+                      Normalized fields:{' '}
+                      {(selectedDataset.metadata.normalized_columns ?? []).join(', ') || 'None'}
+                    </p>
+                    <p className="mt-1 text-slate-600">
+                      Missing optional fields across accepted rows:{' '}
+                      {selectedDataset.metadata.missing_optional_fields ?? 0}
+                    </p>
+                    {selectedDataset.metadata.cleaning_operations &&
+                      Object.keys(selectedDataset.metadata.cleaning_operations).length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {Object.entries(selectedDataset.metadata.cleaning_operations).map(
+                            ([op, count]) => (
+                              <Badge key={op} variant="default">
+                                {op}: {count}
+                              </Badge>
+                            ),
+                          )}
+                        </div>
+                      )}
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 p-3.5">
+                    <p className="font-semibold text-slate-800">Distributions &amp; Metrics</p>
+                    <p className="mt-1.5 text-slate-600">
+                      Topics:{' '}
+                      {selectedDataset.metadata.topic_distribution
+                        ? Object.entries(selectedDataset.metadata.topic_distribution)
+                            .map(([k, v]) => `${k} (${v})`)
+                            .join(', ')
+                        : 'Unavailable (no topic column values)'}
+                    </p>
+                    <p className="mt-1 text-slate-600">
+                      Date Range:{' '}
+                      {selectedDataset.metadata.date_range
+                        ? `${selectedDataset.metadata.date_range.min} → ${selectedDataset.metadata.date_range.max}`
+                        : 'Unavailable (no valid dates)'}
+                    </p>
+                    <p className="mt-1 text-slate-600">
+                      Engagement Stats:{' '}
+                      {selectedDataset.metadata.engagement_statistics
+                        ? Object.entries(selectedDataset.metadata.engagement_statistics)
+                            .map(([metric, stat]) => `${metric}: avg ${stat.avg} (${stat.min}–${stat.max})`)
+                            .join(' | ')
+                        : 'Unavailable (no valid engagement metrics)'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Row Issues / Warnings */}
+                {(selectedDataset.metadata.issues?.length ?? 0) > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-amber-900">
+                      <AlertTriangle className="h-4 w-4" />
+                      <span>
+                        Row Warnings &amp; Errors ({selectedDataset.metadata.issues?.length ?? 0})
+                      </span>
+                    </div>
+                    <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-amber-900">
+                      {(selectedDataset.metadata.issues ?? []).map((issue, idx) => (
+                        <li key={idx}>
+                          Row {issue.row_number} [{issue.level.toUpperCase()} • {issue.code}]:{' '}
+                          {issue.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Normalized Records Table */}
+                {records.length > 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-sm font-semibold text-slate-900">
+                      Normalized Records ({recordsTotal} total accepted)
+                    </p>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead className="bg-surface-50 text-slate-600">
+                          <tr>
+                            <th className="px-3 py-2 font-semibold">Row</th>
+                            <th className="px-3 py-2 font-semibold">Content</th>
+                            <th className="px-3 py-2 font-semibold">Topic</th>
+                            <th className="px-3 py-2 font-semibold">Hashtags</th>
+                            <th className="px-3 py-2 font-semibold">Likes</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 bg-white">
+                          {records.map((rec) => (
+                            <tr key={rec.id}>
+                              <td className="px-3 py-2 font-mono text-slate-500">
+                                {rec.source_row_number}
+                              </td>
+                              <td className="max-w-md whitespace-pre-wrap px-3 py-2 text-slate-800">
+                                {rec.content}
+                              </td>
+                              <td className="px-3 py-2 text-slate-600">{rec.topic ?? '—'}</td>
+                              <td className="px-3 py-2 text-slate-600">
+                                {rec.hashtags.length > 0 ? rec.hashtags.join(' ') : '—'}
+                              </td>
+                              <td className="px-3 py-2 text-slate-600">
+                                {rec.likes !== null && rec.likes !== undefined ? rec.likes : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {totalRecordsPages > 1 && (
+                      <div className="flex items-center justify-between text-xs text-slate-600">
+                        <span>
+                          Records Page {recordsPage} of {totalRecordsPages}
+                        </span>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={recordsPage <= 1}
+                            onClick={() =>
+                              void loadDatasetDetailsAndRecords(selectedDataset.id, recordsPage - 1)
+                            }
+                          >
+                            Previous Records
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={recordsPage >= totalRecordsPages}
+                            onClick={() =>
+                              void loadDatasetDetailsAndRecords(selectedDataset.id, recordsPage + 1)
+                            }
+                          >
+                            Next Records
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    No accepted records stored for this dataset.
+                  </p>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !isDeleting && setDeleteTarget(null)}
+        title="Delete Dataset"
+        footer={
+          <>
+            <Button variant="ghost" disabled={isDeleting} onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              isLoading={isDeleting}
+              onClick={() => void confirmDelete()}
+            >
+              Delete Dataset
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          Are you sure you want to permanently delete{' '}
+          <strong className="text-slate-900">{deleteTarget?.name}</strong> and all{' '}
+          {deleteTarget?.processed_records ?? 0} associated normalized records?
+        </p>
+      </Modal>
     </div>
   );
 };

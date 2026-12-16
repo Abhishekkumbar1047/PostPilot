@@ -113,6 +113,13 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     LOG_JSON: bool = False
 
+    # --- Dataset Processing (Stage 7) ---
+    DATASET_MAX_UPLOAD_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+    DATASET_MAX_RECORDS: int = Field(default=5000, ge=10, le=100_000)
+    DATASET_BATCH_SIZE: int = Field(default=100, ge=1, le=2000)
+    DATASET_STORAGE_DIR: str = "./backend/storage/datasets"
+    DATASET_DUPLICATE_STRATEGY: Literal["keep_first", "error"] = "keep_first"
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Return deduplicated allowed CORS origins including `FRONTEND_URL`."""
