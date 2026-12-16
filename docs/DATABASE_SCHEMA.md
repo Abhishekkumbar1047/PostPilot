@@ -256,3 +256,40 @@ Tracks user-owned registered LoRA/QLoRA adapters, compatibility metadata, and pr
 | `training_metrics` | `JSONB` | Yes | — |
 | `error_message` | `TEXT` | Yes | — |
 | `completed_at` / `created_at` / `updated_at` | `TIMESTAMPTZ` | Mixed | Standard timestamps |
+
+---
+
+## 6. Stage 10 Evaluation & Human Review Tables (Migration `0007_stage10_evaluation`)
+
+Stage 10 introduces five normalized evaluation benchmarking tables while preserving Stage 2 `evaluation_feedback` untouched.
+
+### 6.1 `evaluation_datasets` (`EvaluationDataset`)
+Stores user-owned evaluation cohorts (`manual` or deterministic `stage7_import` splits), split parameters, duplicate/exclusion counters, and explicit reference counts.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `user_id` | `UUID` | No | `FK -> users.id (ON DELETE CASCADE)`, `INDEX` |
+| `source_dataset_id` | `UUID` | Yes | `FK -> datasets.id (ON DELETE SET NULL)`, `INDEX` |
+| `name` | `VARCHAR(200)` | No | — |
+| `source_type` | `VARCHAR(32)` | No | Default `'manual'` |
+| `split_seed` / `split_ratio` | `INTEGER` / `DOUBLE PRECISION` | Yes | Deterministic split provenance |
+| `total_examples` / `eligible_examples` / `excluded_examples` / `duplicates_removed` / `reference_count` | `INTEGER` | No | Default `0` |
+| `metadata_json` | `JSONB` | No | Default `{}` |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+### 6.2 `evaluation_examples` (`EvaluationExample`)
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `evaluation_dataset_id` | `UUID` | No | `FK -> evaluation_datasets.id (ON DELETE CASCADE)`, `INDEX` |
+| `source_dataset_id` / `source_record_id` | `UUID` | Yes | `ON DELETE SET NULL` provenance |
+| `prompt_text` / `topic` | `TEXT` / `VARCHAR(300)` | No | Normalized prompt inputs |
+| `reference_post` | `TEXT` | Yes | Only present when explicitly supplied/opted in |
+| `dedup_hash` | `VARCHAR(64)` | No | `INDEX` |
+| `eligible` / `exclusion_reason` | `BOOLEAN` / `VARCHAR(255)` | No / Yes | Explicit eligibility filter metadata |
+
+### 6.3 `evaluation_runs`, `evaluation_results`, and `human_evaluations`
+- `evaluation_runs`: Stores `user_id` (`ON DELETE CASCADE`), `evaluation_dataset_id` (`ON DELETE SET NULL`), `run_name`, `status`, `selected_methods`, `selected_metrics`, `config_json`, `examples_{total,processed,succeeded,failed}`, `metrics_summary`, `provenance_json`, and `started_at` / `completed_at` / `cancelled_at`.
+- `evaluation_results`: Stores per-(example, method) outputs (`evaluation_run_id`, `evaluation_example_id`, `generation_run_id`, `method`, `provider`, `model_name`, `adapter_id`, `status`, `generated_content`, `hashtags`, `metrics_json`, observed `latency_ms`/`retrieval_latency_ms`/token counts, nullable `estimated_cost_usd`, and `error_code`/`error_message`).
+- `human_evaluations`: Stores `evaluation_result_id` (`FK -> evaluation_results.id ON DELETE CASCADE`), `evaluation_run_id` (`FK -> evaluation_runs.id ON DELETE CASCADE`), `reviewer_user_id` (`FK -> users.id ON DELETE CASCADE`), 6 Likert integer ratings constrained via `BETWEEN 1 AND 5` check constraints (`relevance`, `readability`, `professional_tone`, `engagement_potential`, `originality`, `overall_quality`), and optional `comment`.

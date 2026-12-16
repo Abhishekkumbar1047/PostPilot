@@ -286,3 +286,24 @@
 - **Remaining Limitations:**
   - Actual LoRA/QLoRA training and local model inference require an external CUDA GPU environment with `ml/training/requirements-gpu.txt` installed and were intentionally NOT executed on this CPU development laptop.
   - Live PostgreSQL runtime migration (`alembic upgrade head`) and Stages 10–11 remain pending.
+
+---
+
+## Stage 10: Model Evaluation, Benchmarking & Comparison (`feature/model-evaluation`)
+- **Status:** Completed and verified across backend (deterministic metric unit checks, capability gating, partial failures/cancellation, mocked provider/embedder/LoRA runs, SQLite/offline PostgreSQL DDL migrations) and frontend suites
+- **Summary of Changes:**
+  - Added Stage 10 settings (`EVAL_MAX_EXAMPLES_PER_RUN`, `EVAL_MAX_DATASET_EXAMPLES`, `EVAL_BERTSCORE_MODEL`, `EVAL_ALLOW_AUTO_MODEL_DOWNLOAD`, `EVAL_ENABLE_COST_ESTIMATION`) in `backend/app/core/config.py` and `.env.example`.
+  - Created Stage 10 ORM models (`EvaluationDataset`, `EvaluationExample`, `EvaluationRun`, `EvaluationResult`, `HumanEvaluation` with 6 `BETWEEN 1 AND 5` check constraints) in `backend/app/models/evaluation_benchmark.py`, wired relationships in `user.py` / `models/__init__.py`, and added Alembic migration `0007_stage10_evaluation.py` (preserving Stage 2 `evaluation_feedback` untouched).
+  - Implemented Stage 10 schemas (`schemas/evaluation.py`), repositories (`repositories/evaluation_repository.py`), modular metric package (`services/evaluation/` — `base.py`, `bleu.py`, `rouge.py`, `bert_score.py`, `semantic_similarity.py`, `relevance.py`, `readability.py`, `diversity.py`, `performance.py`, `metric_registry.py`), dataset curation/split service (`dataset_service.py`), bounded runner (`evaluation_runner.py`), aligned comparability service (`comparison_service.py`), human review service (`human_review.py`), and 16 authenticated endpoints in `backend/app/api/v1/endpoints/evaluation.py` (`/api/v1/evaluations/{capabilities,datasets,config/validate,runs,compare,results/{id}/reviews}`).
+  - Added Stage 10 frontend types (`frontend/src/types/evaluation.ts`, preserving Stage 4 contracts), API client (`frontend/src/services/evaluationService.ts`), and full `/evaluation` workbench (`frontend/src/pages/EvaluationPage.tsx`) supporting capabilities/metrics readiness, manual & Stage-7 split creation with opt-in reference flag, config validation, bounded run execution/cancellation, Recharts bar chart + summary table, comparability banners, and 1–5 human review submission.
+  - Added `backend/tests/test_stage10_evaluation.py` and `frontend/src/test/evaluation.test.tsx`; updated `backend/tests/test_migrations.py`, `README.md`, `docs/*`, and `project-management/*`.
+- **Verification Performed:**
+  - `backend\.venv\Scripts\python.exe -m pytest -v`: **62 passed**, 0 failed, 0 skipped (deterministic metric unit tests, mocked provider/embedder/adapter evaluation runs, partial-failure/cancellation tests, human 1–5 review checks, isolated `aiosqlite`, Alembic `upgrade head`/`command.check(cfg)`/`downgrade base`, and offline PostgreSQL DDL checks).
+  - `npm run typecheck` (`tsc -b --noEmit`): 0 errors.
+  - `npm run lint` (`eslint .`): 0 errors (`2` pre-existing Fast Refresh warnings in `useAuth.tsx` and `useToast.tsx`).
+  - `npm test` (`vitest run`): 8 test files passed, **30 passed**, 0 failed (mocked API flows).
+  - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`frontend/dist/`).
+- **Remaining Limitations:**
+  - `bert_score` (`bert-score` package absent) and un-cached `semantic_similarity` (`EVAL_ALLOW_AUTO_MODEL_DOWNLOAD=false`) report `unavailable` honestly in default CPU environment without offline HF weights.
+  - Automated end-to-end runs used mocked LLM providers, mocked embedder, and mocked verified LoRA inference; live LLM benchmark scores require configured API keys / external GPU LoRA weights.
+  - Live PostgreSQL runtime migration (`alembic upgrade head`) and Stages 11–12 remain pending.
