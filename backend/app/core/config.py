@@ -114,6 +114,13 @@ class Settings(BaseSettings):
     USE_4BIT_QUANTIZATION: bool = True
     LOCAL_MAX_NEW_TOKENS: int = Field(default=450, ge=32, le=4096)
     LOCAL_TEMPERATURE: float = Field(default=0.7, ge=0.0, le=2.0)
+    FINETUNING_STORAGE_DIR: str = "./backend/storage/finetuning"
+    FINETUNING_ADAPTER_STORAGE_DIR: str = "./backend/storage/adapters"
+    FINETUNING_ALLOW_CPU_TRAINING: bool = False
+    FINETUNING_MIN_VRAM_GB_LORA: float = Field(default=6.0, gt=0.0, le=128.0)
+    FINETUNING_MIN_VRAM_GB_QLORA: float = Field(default=6.0, gt=0.0, le=128.0)
+    FINETUNING_MAX_TRAINING_EXAMPLES: int = Field(default=10000, ge=10, le=200000)
+    FINETUNING_DEFAULT_VAL_RATIO: float = Field(default=0.15, gt=0.0, lt=0.5)
 
     # --- Evaluation & Logging ---
     EVAL_RESULTS_DIR: str = "./ml/evaluation/results"

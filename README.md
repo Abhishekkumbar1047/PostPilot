@@ -95,5 +95,5 @@ All 18 development phases are tracked in `project-management/`:
 
 ## Current Status
 
-- **Phase 1 (Project Initialization & Documentation):** Complete.
-- Application code implementation begins in **Phase 2**.
+- **Stages 1–8:** FastAPI backend, PostgreSQL schema/migrations, hardened JWT auth, React dashboard, frontend-backend integration, Groq/Gemini post generation, CSV/JSON dataset processing, and CPU FAISS RAG + Few-Shot prompting completed and merged on `main`.
+- **Stage 9 (Optional LoRA / QLoRA Fine-Tuning):** Implemented hardware-aware capability probes, LoRA/QLoRA config validation, SFT dataset split preparation, fine-tuning job/adapter lifecycle management, optional `local_lora` generation mode, and `/fine-tuning` studio UI while keeping training strictly gated against CPU-only hosts and GPU dependencies isolated in [`ml/training/requirements-gpu.txt`](ml/training/requirements-gpu.txt).

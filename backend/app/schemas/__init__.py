@@ -16,6 +16,17 @@ from app.schemas.dataset import (
     DatasetRecordsListResponse,
     DatasetSummaryResponse,
 )
+from app.schemas.finetuning import (
+    AdapterDeleteResponse,
+    ConfigValidationResponse,
+    CreateFineTuningJobRequest,
+    DatasetPreparationResponse,
+    FineTunedAdapterResponse,
+    FineTuningConfigValidateRequest,
+    FineTuningJobResponse,
+    HardwareCapabilitiesResponse,
+    PrepareFineTuningDatasetRequest,
+)
 from app.schemas.generation import (
     GeneratePostRequest,
     GeneratedPostResponse,
@@ -64,4 +75,13 @@ __all__ = [
     "RAGRetrieveResponse",
     "RetrievalSummaryResponse",
     "RetrievedExampleProvenance",
+    "AdapterDeleteResponse",
+    "ConfigValidationResponse",
+    "CreateFineTuningJobRequest",
+    "DatasetPreparationResponse",
+    "FineTunedAdapterResponse",
+    "FineTuningConfigValidateRequest",
+    "FineTuningJobResponse",
+    "HardwareCapabilitiesResponse",
+    "PrepareFineTuningDatasetRequest",
 ]

@@ -265,3 +265,24 @@
   - Automated RAG API tests mocked SentenceTransformer Hugging Face weight downloads (`_DeterministicTopicEmbeddingService`) and external LLM SDK calls to avoid network/paid API dependencies; live Hugging Face model download + real Groq/Gemini keys are needed for end-to-end unmocked generation.
   - Live PostgreSQL runtime migration (`alembic upgrade head`) remains pending (verified via isolated SQLite + offline PostgreSQL DDL generation).
   - Stages 9–11 (LoRA fine-tuning, evaluation benchmarks/compare UI, full history/favorites) remain out of scope.
+
+---
+
+## Stage 9: Optional LoRA / QLoRA Fine-Tuning (`feature/lora-qlora-finetuning`)
+- **Status:** Completed and verified across backend (CPU-safe + mocked GPU probes/trainers) and frontend suites
+- **Summary of Changes:**
+  - Added Stage 9 fine-tuning settings (`FINETUNING_STORAGE_DIR`, `FINETUNING_ADAPTER_STORAGE_DIR`, `FINETUNING_ALLOW_CPU_TRAINING`, VRAM thresholds, max training examples, default val ratio) in `backend/app/core/config.py` and `.env.example`, and isolated external GPU dependencies in `ml/training/requirements-gpu.txt` (zero CUDA/bitsandbytes installed in local CPU `.venv`).
+  - Added `FineTuningJob` and `FineTunedAdapter` ORM models (`backend/app/models/finetuning.py`, `user.py`, `models/__init__.py`) plus Alembic migration `0006_stage9_finetuning.py`.
+  - Built modular isolated fine-tuning package in `backend/app/services/finetuning/` (`base.py`, `hardware_check.py`, `configuration.py`, `dataset_preparation.py`, `adapter_manager.py`, `trainer.py`, `training_manager.py`, `local_inference.py`), `FineTuningJobRepository`/`FineTunedAdapterRepository` (`repositories/finetuning_repository.py`), `schemas/finetuning.py`, and authenticated routes in `backend/app/api/v1/endpoints/finetuning.py` (`/capabilities`, `/datasets/prepare`, `/datasets/{id}/preview`, `/config/validate`, `/jobs`, `/jobs/{id}`, `/jobs/{id}/cancel`, `/adapters`, `/adapters/{id}`).
+  - Extended `GeneratePostRequest`, `GenerationMetadataResponse`, and `GenerationService` with optional `generation_mode="local_lora"` and `adapter_id` requiring ownership and verified disk artifacts (`503 FINE_TUNED_MODEL_UNAVAILABLE` if unavailable; zero silent cloud fallback), leaving Stages 6 & 8 unchanged.
+  - Added `frontend/src/types/finetuning.ts`, `frontend/src/services/finetuningService.ts`, `frontend/src/pages/FineTuningPage.tsx` (`/fine-tuning` route + sidebar nav), and optional `Local LoRA` mode + verified adapter picker in `frontend/src/pages/GeneratorPage.tsx`.
+  - Added `backend/tests/test_stage9_finetuning.py` and `frontend/src/test/finetuning.test.tsx`; updated `test_migrations.py`, `README.md`, `docs/*`, and `project-management/*`.
+- **Verification Performed:**
+  - `backend\.venv\Scripts\python.exe -m pytest -v`: **58 passed**, 0 failed, 0 skipped (live CPU capability probe, mocked GPU/dependency/trainer tests, isolated `aiosqlite`, Alembic `upgrade head`/`command.check(cfg)`/`downgrade base`, and offline PostgreSQL DDL generation).
+  - `npm run typecheck` (`tsc -b --noEmit`): 0 errors.
+  - `npm run lint` (`eslint .`): 0 errors (`2` pre-existing Fast Refresh warnings in `useAuth.tsx` and `useToast.tsx`).
+  - `npm test` (`vitest run`): 7 test files passed, **29 passed**, 0 failed (mocked API responses).
+  - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`frontend/dist/`).
+- **Remaining Limitations:**
+  - Actual LoRA/QLoRA training and local model inference require an external CUDA GPU environment with `ml/training/requirements-gpu.txt` installed and were intentionally NOT executed on this CPU development laptop.
+  - Live PostgreSQL runtime migration (`alembic upgrade head`) and Stages 10–11 remain pending.

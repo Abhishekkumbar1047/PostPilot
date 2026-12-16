@@ -31,10 +31,10 @@
   - Implemented CPU-only Sentence Transformer + FAISS `IndexFlatIP` indexing, metadata mapping, and retrieval APIs (`POST/GET/DELETE /api/v1/rag/datasets/{id}/index`, `POST /api/v1/rag/retrieve`, `GET /api/v1/rag/indexes`).
 - [x] **Phase 9: Retrieval-Based Few-Shot Prompting Service (Groq & Gemini)** *(Completed in Stage 8 on `feature/rag-few-shot` — see `TASK_COMPLETED.md`)*
   - Extended `PromptBuilder`, `GenerationService`, and `/api/v1/generate/single` + `/generate/{id}/regenerate` with `rag_few_shot` mode, relevance filtering, prompt-injection sanitization, retrieval provenance persistence, and strict no-silent-fallback guarantees.
-- [ ] **Phase 10: Local PEFT / LoRA / QLoRA Fine-Tuning Pipeline**
-  - Implement `ml/training/train_lora.py` and YAML configs using PyTorch, Hugging Face Transformers, PEFT, and bitsandbytes (4-bit QLoRA + loss masking), saving adapters to `ml/artifacts/adapters/`.
-- [ ] **Phase 11: Local LoRA Inference Service & Model Registry Integration**
-  - Implement `backend/app/services/local_lora_service.py` with lazy/eager adapter loading, graceful CPU/missing-adapter fallback, and `/api/v1/models/status` reporting.
+- [x] **Phase 10: Local PEFT / LoRA / QLoRA Fine-Tuning Pipeline** *(Completed in Stage 9 architecture on `feature/lora-qlora-finetuning` — hardware-gated & ready for external GPU execution; see `TASK_COMPLETED.md`)*
+  - Implemented CPU-safe hardware/dependency probe, LoRA/QLoRA config validation, leakage-free SFT split preparation, job/adapter lifecycle management, Alembic `0006_stage9_finetuning`, `/api/v1/finetuning/*` endpoints, and external GPU dependency spec (`ml/training/requirements-gpu.txt`).
+- [x] **Phase 11: Local LoRA Inference Service & Model Registry Integration** *(Completed in Stage 9 on `feature/lora-qlora-finetuning` — adapter registry + optional `local_lora` generation abstraction; fails safely when no verified weights/GPU exist)*
+  - Implemented `AdapterManager`, artifact integrity checks, `BaseLocalLoRAGenerator`, optional `local_lora` mode on `POST /api/v1/generate/single`, and `/fine-tuning` + `/generator` frontend UI controls.
 - [ ] **Phase 12: Post Generation, Side-by-Side Comparison & Heuristic Metrics APIs**
   - Implement `backend/app/services/metrics_service.py` (word count, hook/CTA detection, hashtag count, Flesch readability) and `/api/v1/generate/single`, `/api/v1/generate/compare`, and `/api/v1/posts` endpoints.
 - [ ] **Phase 13: Human Evaluation Feedback & Analytics Aggregation APIs**
@@ -47,5 +47,5 @@
   - Build Persona CRUD UI and wire remaining persona/RAG strategy controls cleanly to backend APIs.
 - [ ] **Phase 17: Frontend Side-by-Side Comparison Workspace, Evaluation Dashboard & Post History** *(History & Evaluation UIs scaffolded in Stage 4 with honest empty states; Compare View & Stage 5–10 API integration pending)*
   - Build Compare View (side-by-side RAG vs. Local LoRA, retrieved exemplar inspector, 1–5 star ratings & winner vote) and wire Evaluation Dashboard charts (`EvaluationPage.tsx`) and Post History library (`HistoryPage.tsx`) to backend APIs.
-- [ ] **Phase 18: End-to-End Integration Testing & Final Verification** *(Stages 1–8 verified across backend `54/54` pytest and frontend `27/27` vitest; Stages 9–11 E2E & live PostgreSQL runtime pending)*
+- [ ] **Phase 18: End-to-End Integration Testing & Final Verification** *(Stages 1–9 verified across backend `58/58` pytest and frontend `29/29` vitest; Stages 10–11 E2E, external GPU training & live PostgreSQL runtime pending)*
   - Run full backend pytest suite, frontend production build & UI verification, API-to-DB integration checks, and final documentation audit.

@@ -5,6 +5,7 @@ from app.models.dataset import Dataset, DatasetRecord
 from app.models.dataset_index import DatasetIndex
 from app.models.evaluation import EvaluationFeedback
 from app.models.exemplar import ExemplarPost
+from app.models.finetuning import FineTunedAdapter, FineTuningJob
 from app.models.generation import (
     ComparisonSession,
     GeneratedPost,
@@ -22,6 +23,8 @@ __all__ = [
     "Dataset",
     "DatasetRecord",
     "DatasetIndex",
+    "FineTuningJob",
+    "FineTunedAdapter",
     "PersonaProfile",
     "ExemplarPost",
     "ComparisonSession",
