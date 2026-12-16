@@ -200,3 +200,15 @@ Deployment preparation:
    ```bash
    python ml/evaluation/evaluate_models.py
    ```
+
+---
+
+## 7. Stage 10 Evaluation Runtime Configuration & Verification
+
+- **Stage 10 Backend Variables (`.env` / `backend/app/core/config.py`):**
+  - `EVAL_MAX_EXAMPLES_PER_RUN=50`
+  - `EVAL_MAX_DATASET_EXAMPLES=2000`
+  - `EVAL_BERTSCORE_MODEL=roberta-large`
+  - `EVAL_ALLOW_AUTO_MODEL_DOWNLOAD=false` (prevents silent Hugging Face weight downloads during tests/evaluation; `bert_score` and un-cached `semantic_similarity` report `unavailable` until optional dependencies/models are installed locally)
+  - `EVAL_ENABLE_COST_ESTIMATION=false` (never fabricates USD costs)
+- **Migration & Offline Testing:** Alembic revision `0007_stage10_evaluation` adds `evaluation_datasets`, `evaluation_examples`, `evaluation_runs`, `evaluation_results`, and `human_evaluations` (verified via offline PostgreSQL DDL and isolated SQLite `upgrade head` / `alembic check` / `downgrade base`). Backend tests (`pytest tests/test_stage10_evaluation.py -v`) and frontend tests (`vitest run src/test/evaluation.test.tsx`) run strictly without GPU, Docker, or live API keys using mocked providers and deterministic embedders.

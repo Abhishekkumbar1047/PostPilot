@@ -124,6 +124,11 @@ class Settings(BaseSettings):
 
     # --- Evaluation & Logging ---
     EVAL_RESULTS_DIR: str = "./ml/evaluation/results"
+    EVAL_MAX_EXAMPLES_PER_RUN: int = Field(default=50, ge=1, le=500)
+    EVAL_MAX_DATASET_EXAMPLES: int = Field(default=2000, ge=10, le=50000)
+    EVAL_BERTSCORE_MODEL: str = "roberta-large"
+    EVAL_ALLOW_AUTO_MODEL_DOWNLOAD: bool = False
+    EVAL_ENABLE_COST_ESTIMATION: bool = False
     LOG_LEVEL: str = "INFO"
     LOG_JSON: bool = False
 

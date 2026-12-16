@@ -37,15 +37,15 @@
   - Implemented `AdapterManager`, artifact integrity checks, `BaseLocalLoRAGenerator`, optional `local_lora` mode on `POST /api/v1/generate/single`, and `/fine-tuning` + `/generator` frontend UI controls.
 - [ ] **Phase 12: Post Generation, Side-by-Side Comparison & Heuristic Metrics APIs**
   - Implement `backend/app/services/metrics_service.py` (word count, hook/CTA detection, hashtag count, Flesch readability) and `/api/v1/generate/single`, `/api/v1/generate/compare`, and `/api/v1/posts` endpoints.
-- [ ] **Phase 13: Human Evaluation Feedback & Analytics Aggregation APIs**
-  - Implement `/api/v1/evaluations/feedback` and `/api/v1/evaluations/summary` with win-rate, Likert averages, and latency aggregations from PostgreSQL.
-- [ ] **Phase 14: Offline Benchmarking & Automated Evaluation Suite**
-  - Implement `ml/evaluation/evaluate_models.py` comparing Zero-Shot, RAG Few-Shot, and Local LoRA on the held-out test split (ROUGE-L, embedding alignment, length/hook/hashtag compliance, Distinct-n, cliché rate, latency).
+- [x] **Phase 13: Human Evaluation Feedback & Analytics Aggregation APIs** *(Completed in Stage 10 on `feature/model-evaluation` — see `TASK_COMPLETED.md`)*
+  - Implemented `evaluation_datasets`, `evaluation_examples`, `evaluation_runs`, `evaluation_results`, and `human_evaluations` (`BETWEEN 1 AND 5` Likert constraints) plus `/api/v1/evaluations/{capabilities,datasets,config/validate,runs,compare,results/{id}/reviews}` endpoints without disturbing Stage 2 `EvaluationFeedback` or Stage 5 `/evaluations/summary` `404` contract.
+- [x] **Phase 14: Offline Benchmarking & Automated Evaluation Suite** *(Completed in Stage 10 on `feature/model-evaluation` — metric framework & comparative benchmarking verified offline with deterministic tests and mocked providers)*
+  - Implemented modular `bleu`, `rouge`, capability-gated `bert_score`, `semantic_similarity`, `relevance`, English-scoped `readability`, corpus `diversity`, and `performance` evaluators plus fair comparability & partial-failure handling.
 - [x] **Phase 15: Frontend Scaffolding (React + Vite + Tailwind CSS)** *(Completed in Stage 4 on `feature/frontend-development` — see `TASK_COMPLETED.md`)*
   - Initialized `frontend/` with Vite, React 18, TypeScript, Tailwind CSS, React Router v6, Recharts, layout shell, design system, auth context, centralized refresh-aware API client, and shared TypeScript interfaces.
 - [ ] **Phase 16: Frontend Persona Manager & Post Generation Studio** *(Post Generation Studio wired to Stage 6 Groq/Gemini & Stage 8 RAG + Few-Shot controls in `GeneratorPage.tsx` and `DatasetsPage.tsx`; Persona CRUD UI pending later stages)*
   - Build Persona CRUD UI and wire remaining persona/RAG strategy controls cleanly to backend APIs.
-- [ ] **Phase 17: Frontend Side-by-Side Comparison Workspace, Evaluation Dashboard & Post History** *(History & Evaluation UIs scaffolded in Stage 4 with honest empty states; Compare View & Stage 5–10 API integration pending)*
-  - Build Compare View (side-by-side RAG vs. Local LoRA, retrieved exemplar inspector, 1–5 star ratings & winner vote) and wire Evaluation Dashboard charts (`EvaluationPage.tsx`) and Post History library (`HistoryPage.tsx`) to backend APIs.
-- [ ] **Phase 18: End-to-End Integration Testing & Final Verification** *(Stages 1–9 verified across backend `58/58` pytest and frontend `29/29` vitest; Stages 10–11 E2E, external GPU training & live PostgreSQL runtime pending)*
+- [ ] **Phase 17: Frontend Side-by-Side Comparison Workspace, Evaluation Dashboard & Post History** *(Evaluation Dashboard `EvaluationPage.tsx` upgraded in Stage 10 for datasets, capabilities, runs, comparison, and 1–5 human review; full History library (`HistoryPage.tsx`) polish remains in Stage 11)*
+  - Complete remaining Post History library (`HistoryPage.tsx`) / Stage 11 integration polish cleanly with backend APIs.
+- [ ] **Phase 18: End-to-End Integration Testing & Final Verification** *(Stages 1–10 verified across backend `62/62` pytest and frontend `30/30` vitest; Stages 11–12 E2E, live LLM/GPU runs, & live PostgreSQL runtime pending)*
   - Run full backend pytest suite, frontend production build & UI verification, API-to-DB integration checks, and final documentation audit.

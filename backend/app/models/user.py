@@ -12,6 +12,11 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 if TYPE_CHECKING:
     from app.models.dataset import Dataset, DatasetRecord
     from app.models.dataset_index import DatasetIndex
+    from app.models.evaluation_benchmark import (
+        EvaluationDataset,
+        EvaluationRun,
+        HumanEvaluation,
+    )
     from app.models.finetuning import FineTunedAdapter, FineTuningJob
     from app.models.generation import ComparisonSession, GeneratedPost, GenerationRun
     from app.models.persona import PersonaProfile
@@ -73,6 +78,21 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     fine_tuned_adapters: Mapped[list[FineTunedAdapter]] = relationship(
         back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    evaluation_datasets: Mapped[list[EvaluationDataset]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    evaluation_runs: Mapped[list[EvaluationRun]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    human_evaluations: Mapped[list[HumanEvaluation]] = relationship(
+        back_populates="reviewer",
         cascade="all, delete-orphan",
         passive_deletes=True,
     )

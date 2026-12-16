@@ -4,6 +4,13 @@ from app.db.base import Base
 from app.models.dataset import Dataset, DatasetRecord
 from app.models.dataset_index import DatasetIndex
 from app.models.evaluation import EvaluationFeedback
+from app.models.evaluation_benchmark import (
+    EvaluationDataset,
+    EvaluationExample,
+    EvaluationResult,
+    EvaluationRun,
+    HumanEvaluation,
+)
 from app.models.exemplar import ExemplarPost
 from app.models.finetuning import FineTunedAdapter, FineTuningJob
 from app.models.generation import (
@@ -32,4 +39,9 @@ __all__ = [
     "GeneratedPost",
     "RetrievalLog",
     "EvaluationFeedback",
+    "EvaluationDataset",
+    "EvaluationExample",
+    "EvaluationRun",
+    "EvaluationResult",
+    "HumanEvaluation",
 ]
