@@ -1,5 +1,6 @@
 """Repository layer package."""
 
+from app.repositories.activity_repository import ActivityRepository
 from app.repositories.base import BaseRepository
 from app.repositories.dataset_repository import DatasetRepository
 from app.repositories.evaluation_repository import (
@@ -16,6 +17,7 @@ from app.repositories.refresh_token_repository import RefreshTokenRepository
 from app.repositories.user_repository import UserRepository
 
 __all__ = [
+    "ActivityRepository",
     "BaseRepository",
     "DatasetRepository",
     "DatasetIndexRepository",

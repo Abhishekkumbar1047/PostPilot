@@ -28,6 +28,7 @@ from app.schemas.finetuning import (
     FineTuningConfigValidateRequest,
     FineTuningJobResponse,
 )
+from app.services.activity_service import ActivityService
 from app.services.finetuning.adapter_manager import (
     delete_adapter_artifacts_on_disk,
     verify_adapter_artifacts_on_disk,
@@ -259,6 +260,14 @@ class TrainingManager:
             completed_at=finished_at,
         )
         self.session.add(adapter)
+        await ActivityService(self.session).record(
+            user_id=current_user.id,
+            event_type="finetuning_job_completed",
+            resource_type="fine_tuning_job",
+            resource_id=job.id,
+            dedup_key=f"ft:{job.id}",
+            metadata={"run_name": request.job_name, "method": request.method},
+        )
         await self.session.commit()
         await self.session.refresh(job)
 

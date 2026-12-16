@@ -24,6 +24,7 @@ from app.models.dataset import Dataset, DatasetRecord
 from app.models.user import User
 from app.repositories.dataset_repository import DatasetRepository
 from app.repositories.rag_repository import DatasetIndexRepository
+from app.services.activity_service import ActivityService
 from app.schemas.dataset import (
     DatasetDeleteResponse,
     DatasetListResponse,
@@ -340,6 +341,14 @@ class DatasetService:
                 dataset_id,
                 orm_records,
                 batch_size=self.settings.DATASET_BATCH_SIZE,
+            )
+            await ActivityService(self.session).record(
+                user_id=current_user.id,
+                event_type="dataset_uploaded",
+                resource_type="dataset",
+                resource_id=dataset_id,
+                dedup_key=f"ds:{dataset_id}",
+                metadata={"dataset_name": resolved_name, "status": result.status},
             )
             await self.session.commit()
             await self.session.refresh(dataset)

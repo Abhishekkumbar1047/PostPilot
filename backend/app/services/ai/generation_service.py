@@ -9,14 +9,16 @@ import uuid
 from collections import defaultdict, deque
 from dataclasses import dataclass
 
+from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.exceptions import ForbiddenError, NotFoundError, ServiceUnavailableError
+from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ServiceUnavailableError
 from app.core.logging import get_logger
 from app.models.generation import GeneratedPost, GenerationRun
 from app.models.user import User
 from app.repositories.generation_repository import GenerationRepository
+from app.services.activity_service import ActivityService
 from app.schemas.generation import (
     GeneratePostRequest,
     GeneratedPostResponse,
@@ -181,7 +183,19 @@ def compute_content_metrics(text: str, hashtags: list[str], *, has_hook: bool, h
     }
 
 
-def _to_response(post: GeneratedPost, run: GenerationRun, *, fallback_used: bool = False, requested_provider: str | None = None) -> GeneratedPostResponse:
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def to_generated_post_response(
+    post: GeneratedPost,
+    run: GenerationRun,
+    *,
+    fallback_used: bool = False,
+    requested_provider: str | None = None,
+) -> GeneratedPostResponse:
     active_text = post.edited_content if post.edited_content is not None else post.content
     hashtags = list(post.hashtags or [])
     words = [part for part in active_text.strip().split() if part]
@@ -239,6 +253,9 @@ def _to_response(post: GeneratedPost, run: GenerationRun, *, fallback_used: bool
             adapter_name=adapter_name_val,
         ),
     )
+
+
+_to_response = to_generated_post_response
 
 
 class GenerationService:
@@ -472,6 +489,19 @@ class GenerationService:
                 is_saved=False,
             )
             await self.repo.add_post(post)
+            await ActivityService(self.session).record(
+                user_id=current_user.id,
+                event_type="post_generated",
+                resource_type="generated_post",
+                resource_id=post.id,
+                dedup_key=f"gen:{run.id}",
+                metadata={
+                    "topic": payload.topic,
+                    "provider": provider_result.provider,
+                    "generation_mode": payload.generation_mode,
+                    "post_format": payload.post_format,
+                },
+            )
             await self.session.commit()
             await self.session.refresh(post)
             await self.session.refresh(run)
@@ -504,7 +534,7 @@ class GenerationService:
     ) -> GeneratedPostResponse:
         """Regenerate a LinkedIn post from an existing user-owned generation run."""
         existing_run = await self.repo.get_run_with_post(generation_id)
-        if existing_run is None or existing_run.generated_post is None:
+        if existing_run is None or existing_run.generated_post is None or existing_run.generated_post.deleted_at is not None:
             raise NotFoundError(
                 "Generation run not found.", error_code="GENERATION_NOT_FOUND"
             )
@@ -591,12 +621,27 @@ class GenerationService:
                 error_code="POST_ACCESS_DENIED",
             )
 
-        if payload.edited_content is not None:
+        if payload.expected_updated_at is not None:
+            if _as_utc(post.updated_at).replace(microsecond=0) != _as_utc(
+                payload.expected_updated_at
+            ).replace(microsecond=0):
+                raise ConflictError(
+                    "This post was modified after you opened it. Reload the latest version before saving.",
+                    error_code="POST_CONFLICT",
+                )
+
+        content_or_tags_changed = False
+        favorite_changed_to: bool | None = None
+
+        if payload.edited_content is not None and payload.edited_content != post.edited_content:
             post.edited_content = payload.edited_content
+            content_or_tags_changed = True
         if payload.hashtags is not None:
             post.hashtags = sanitize_hashtags(payload.hashtags, enabled=True)
-        if payload.is_saved is not None:
+            content_or_tags_changed = True
+        if payload.is_saved is not None and payload.is_saved != post.is_saved:
             post.is_saved = payload.is_saved
+            favorite_changed_to = payload.is_saved
 
         active_text = post.edited_content if post.edited_content is not None else post.content
         metrics = compute_content_metrics(
@@ -608,6 +653,24 @@ class GenerationService:
         post.word_count = int(metrics["word_count"])
         post.char_count = int(metrics["char_count"])
         post.hashtag_count = int(metrics["hashtag_count"])
+
+        activity = ActivityService(self.session)
+        if content_or_tags_changed:
+            await activity.record(
+                user_id=current_user.id,
+                event_type="post_edited",
+                resource_type="generated_post",
+                resource_id=post.id,
+                metadata={"topic": post.topic},
+            )
+        if favorite_changed_to is not None:
+            await activity.record(
+                user_id=current_user.id,
+                event_type="post_favorited" if favorite_changed_to else "post_unfavorited",
+                resource_type="generated_post",
+                resource_id=post.id,
+                metadata={"topic": post.topic},
+            )
 
         try:
             await self.session.commit()

@@ -293,3 +293,22 @@ Stores user-owned evaluation cohorts (`manual` or deterministic `stage7_import` 
 - `evaluation_runs`: Stores `user_id` (`ON DELETE CASCADE`), `evaluation_dataset_id` (`ON DELETE SET NULL`), `run_name`, `status`, `selected_methods`, `selected_metrics`, `config_json`, `examples_{total,processed,succeeded,failed}`, `metrics_summary`, `provenance_json`, and `started_at` / `completed_at` / `cancelled_at`.
 - `evaluation_results`: Stores per-(example, method) outputs (`evaluation_run_id`, `evaluation_example_id`, `generation_run_id`, `method`, `provider`, `model_name`, `adapter_id`, `status`, `generated_content`, `hashtags`, `metrics_json`, observed `latency_ms`/`retrieval_latency_ms`/token counts, nullable `estimated_cost_usd`, and `error_code`/`error_message`).
 - `human_evaluations`: Stores `evaluation_result_id` (`FK -> evaluation_results.id ON DELETE CASCADE`), `evaluation_run_id` (`FK -> evaluation_runs.id ON DELETE CASCADE`), `reviewer_user_id` (`FK -> users.id ON DELETE CASCADE`), 6 Likert integer ratings constrained via `BETWEEN 1 AND 5` check constraints (`relevance`, `readability`, `professional_tone`, `engagement_potential`, `originality`, `overall_quality`), and optional `comment`.
+
+---
+
+## 7. Stage 11 Complete Application Additions (Migration `0008_stage11_complete_app`)
+
+- **`users.preferences_json`**: `JSONB` (`NOT NULL`, `server_default='{}'`) persisting validated AI generation defaults per user.
+- **`generated_posts.deleted_at`**: Nullable `TIMESTAMPTZ` (indexed) enabling provenance-safe soft-deletion so deleted posts are excluded from active history, search, favorites, and dashboard metrics while leaving parent `generation_runs` and `evaluation_results` intact.
+- **`user_activities` (`UserActivity`)**:
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `user_id` | `UUID` | No | `FK -> users.id (ON DELETE CASCADE)`, `INDEX` |
+| `event_type` | `VARCHAR(64)` | No | `INDEX` (`post_generated`, `post_edited`, `post_favorited`, `post_unfavorited`, `post_deleted`, `dataset_uploaded`, `evaluation_completed`, `finetuning_job_completed`, `preferences_updated`, `profile_updated`) |
+| `resource_type` | `VARCHAR(64)` | Yes | — |
+| `resource_id` | `UUID` | Yes | `INDEX` |
+| `dedup_key` | `VARCHAR(128)` | Yes | `UNIQUE (user_id, event_type, dedup_key)` (`uq_user_activities_dedup`) |
+| `metadata_json` | `JSONB` | No | Allowlisted safe display metadata (never secrets or full post text) |
+| `created_at` | `TIMESTAMPTZ` | No | Composite index `(user_id, created_at)` (`ix_user_activities_user_created`) |

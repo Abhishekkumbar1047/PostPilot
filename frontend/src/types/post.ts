@@ -50,6 +50,38 @@ export interface Stage6UpdatePostRequest {
   edited_content?: string;
   hashtags?: string[];
   is_saved?: boolean;
+  expected_updated_at?: string;
+}
+
+export type PostSortBy = 'newest' | 'oldest' | 'recently_updated';
+
+export interface PostHistoryQueryParams {
+  search?: string;
+  tone?: string;
+  post_format?: string;
+  provider?: string;
+  generation_mode?: string;
+  is_saved?: boolean;
+  date_from?: string;
+  date_to?: string;
+  sort_by?: PostSortBy;
+  page?: number;
+  page_size?: number;
+}
+
+export interface Stage11PaginatedPostsResponse {
+  items: Stage6GeneratedPost[];
+  total: number;
+  page: number;
+  page_size: number;
+  has_next: boolean;
+  has_prev: boolean;
+}
+
+export interface DeletePostResponse {
+  post_id: string;
+  deleted: boolean;
+  detail: string;
 }
 
 export interface Stage6GenerationMetadata {

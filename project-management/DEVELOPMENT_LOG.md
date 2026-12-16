@@ -201,3 +201,20 @@
 - **Verification:** Backend `pytest -v` passed (`62` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` pre-existing warnings), `vitest` (`8` files, `30` tests passed), and `vite build` succeeded cleanly.
 - **Remaining Limitations:**
   - `bert_score` (`bert-score` not installed) and un-cached `semantic_similarity` report `unavailable` transparently without auto-downloading weights; live external LLM evaluation and live PostgreSQL server execution remain pending.
+
+---
+
+## [2026-12-16] Stage 11 — Complete Application Functionality, Post Management & UX
+- **Role:** Full-Stack Engineer
+- **Branch:** `feature/complete-application-functionality` (branched cleanly from verified `main` `2f4acd5`)
+- **Actions Taken:**
+  - Added `users.preferences_json`, `generated_posts.deleted_at` (provenance-preserving soft-delete), `UserActivity` (`user_activities`), and Alembic migration `0008_stage11_complete_app.py`.
+  - Implemented parameterized history search/filtering/sorting/pagination (`GET /api/v1/posts/history`), idempotent favorites (`POST`/`DELETE /api/v1/posts/{id}/favorite`), soft-deletion (`DELETE /api/v1/posts/{id}`), `expected_updated_at` optimistic concurrency checks on `PATCH /api/v1/posts/{id}`, restricted profile updates (`PATCH /api/v1/users/me`), persisted preferences (`GET`/`PATCH /api/v1/users/me/preferences`), SQL-aggregated dashboard stats (`/api/v1/dashboard/summary`), and deduplicated workspace activity (`/api/v1/dashboard/activity`).
+  - Upgraded `HistoryPage.tsx`, `DashboardPage.tsx`, `ProfilePage.tsx`, `SettingsPage.tsx`, and `GeneratorPage.tsx` with persistent account preferences, `.txt`/`.md` downloads, clipboard error handling, real charts/stats/activity, and error rollbacks.
+  - Added automated suites (`backend/tests/test_stage11_complete_app.py`, `frontend/src/test/stage11_app.test.tsx`) and updated `README.md`, `docs/*`, and `project-management/*`.
+- **Fixes Applied During Testing:**
+  - Added required `content_hash` to seeded `EvaluationExample` provenance test fixture in `test_stage11_complete_app.py` and typed `edited_content: null as string | null` in `stage11_app.test.tsx`.
+  - Parallelized `GeneratorPage.tsx` mount telemetry and preference fetches via `Promise.allSettled` so all 9 Vitest suites complete crisply within default timeouts.
+- **Verification:** Backend `pytest -v` passed (`64` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` pre-existing warnings), `vitest` (`9` files, `32` tests passed), and `vite build` succeeded cleanly.
+- **Remaining Limitations:**
+  - Live PostgreSQL migration execution, browser visual testing, auth rate limiting, and live deployment remain deferred to Stage 12.
