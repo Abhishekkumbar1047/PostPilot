@@ -8,6 +8,15 @@ PostPilot AI helps you craft personalized LinkedIn posts and compare two AI gene
 
 ---
 
+## 1.5 Authentication, Telemetry & Stage 5 Live Features
+
+- **Account Registration & Login:** Sign up (`/register`) or sign in (`/login`) via the live FastAPI authentication endpoints. Checking **Keep me signed in** stores session tokens in `localStorage` across browser restarts; leaving it unchecked restricts tokens to `sessionStorage` for the current tab session.
+- **Session Restoration & Token Refresh:** Reloading protected routes restores your session from `GET /api/v1/auth/me` and automatically rotates expired access tokens once in single-flight mode (`POST /api/v1/auth/refresh`). Signing out calls `POST /api/v1/auth/logout` to revoke the backend token family.
+- **Dashboard Health & Model Readiness:** The Dashboard displays live backend reachability, PostgreSQL connectivity, and configured provider/model status (`GET /api/v1/health`, `GET /api/v1/models/status`).
+- **Pending Backend Stages & Browser-Only Settings:** AI generation (`/generator`), post history (`/history`), dataset uploads (`/datasets`), evaluation analytics (`/evaluation`), profile updates, and password updates depend on Stages 6–10 APIs and display honest empty/pending notices until wired. Writing defaults in **Settings** are stored strictly in browser-local storage (`Browser-Only`).
+
+---
+
 ## 2. Managing Personas
 
 1. Navigate to **Personas** in the sidebar.

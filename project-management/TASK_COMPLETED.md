@@ -178,3 +178,24 @@
   - Live headless Chrome visual inspection could not execute in this environment (`DevToolsActivePort` ENOENT — Chrome remote debugging not running).
   - Live frontend hosting deployment is deferred until a hosting provider and production backend URL (`VITE_API_BASE_URL`) are provisioned.
   - Stage 5–10 backend APIs (generation, post history CRUD, profile PATCH/password update, datasets/exemplars, evaluation metrics) remain to be wired when those backend stages are implemented.
+
+---
+
+## Stage 5: Complete Frontend and Backend Integration (`feature/frontend-backend-integration`)
+- **Status:** Completed and verified across frontend and backend automated suites
+- **Summary of Changes:**
+  - Hardened `frontend/src/services/apiClient.ts` and `frontend/src/types/api.ts` with configurable timeouts (`VITE_API_TIMEOUT_MS=15000`), linked `AbortSignal` unmount cancellation (`REQUEST_ABORTED`), timeout error classification (`REQUEST_TIMEOUT`), network failure handling (`NETWORK_ERROR`), FastAPI `422` `VALIDATION_ERROR` field mapping (`extractFieldErrors`), and explicit `SESSION_EXPIRED` vs. transient outage separation on single-flight `/auth/refresh`.
+  - Updated `frontend/src/hooks/useAuth.tsx` (`inFlightMeRef` deduplication for React StrictMode safety, `sessionError` state, safe handling of `401`/`403` vs. `status === 0`), `frontend/src/services/authService.ts`, and `frontend/src/services/stageServices.ts` (`AbortSignal` pass-through while keeping Stage 6–10 endpoints strictly isolated from mock data).
+  - Enhanced `RegisterPage.tsx` and `LoginPage.tsx` with duplicate-submit guards, inline backend `422` field error binding, and `sessionError` surfacing; synced `ProfilePage.tsx` user state while keeping `PATCH /api/v1/auth/me` honestly pending; separated browser-local writing preferences (`postpilot_local_writing_prefs`) on `SettingsPage.tsx` from unimplemented server-side persistence.
+  - Added abort-aware loading and error reporting on `DashboardPage.tsx`, `HistoryPage.tsx`, `DatasetsPage.tsx`, and `EvaluationPage.tsx`.
+  - Expanded frontend integration tests (`frontend/src/test/apiClient.test.ts`, `frontend/src/test/pages.test.tsx`) and added `backend/tests/test_stage5_integration.py` covering full CORS preflight + register/me/health/models/login/refresh/logout lifecycle, `422` envelopes, `403` inactive user handling, and `404` Stage 6–10 boundaries.
+  - Updated `docs/API_DOCUMENTATION.md`, `docs/SETUP_GUIDE.md`, `docs/USER_GUIDE.md`, and `project-management/` records.
+- **Verification Performed:**
+  - `npm run typecheck` (`tsc -b --noEmit`): 0 errors.
+  - `npm run lint` (`eslint .`): 0 errors (2 `react-refresh/only-export-components` warnings in `useAuth.tsx` and `useToast.tsx`).
+  - `npm test` (`vitest run`): 3 test files passed, **21 passed**, 0 failed.
+  - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`frontend/dist/`).
+  - `backend\.venv\Scripts\python.exe -m pytest -v`: **38 passed**, 0 failed, 0 skipped (`1` upstream Starlette `httpx2` warning).
+- **Remaining Limitations:**
+  - Stage 6–10 backend modules (AI generation, post history CRUD, profile PATCH/password change, dataset/exemplar ingestion, evaluation metrics) remain unimplemented and return honest `404` / pending UI states.
+  - Authentication rate limiting and live PostgreSQL runtime/production CORS origin provisioning remain deployment prerequisites outside Stage 5.

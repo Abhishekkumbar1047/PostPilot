@@ -14,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { EmptyState, LoadingSpinner } from '../components/ui/Feedback';
 import { Badge } from '../components/ui/FormControls';
 import { evaluationService } from '../services/stageServices';
+import { ApiClientError } from '../types/api';
 import type { EvaluationSummaryResponse, ModelEvaluationMetrics } from '../types/evaluation';
 
 const METRIC_LABELS: Array<{ key: keyof ModelEvaluationMetrics; label: string }> = [
@@ -63,19 +64,20 @@ export const EvaluationPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     (async () => {
       try {
-        const res = await evaluationService.getSummary();
-        if (active) setSummary(res);
-      } catch {
-        if (active) setSummary(null);
+        const res = await evaluationService.getSummary(controller.signal);
+        if (!controller.signal.aborted) setSummary(res);
+      } catch (err) {
+        if (err instanceof ApiClientError && err.isAborted) return;
+        if (!controller.signal.aborted) setSummary(null);
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
     return () => {
-      active = false;
+      controller.abort();
     };
   }, []);
 

@@ -67,6 +67,7 @@ export const RegisterPage: React.FC = () => {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isSubmitting) return;
     setSuccessMessage(null);
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
@@ -86,12 +87,20 @@ export const RegisterPage: React.FC = () => {
       });
       navigate('/dashboard');
     } catch (err) {
-      const message =
-        err instanceof ApiClientError
-          ? err.detail
-          : 'Unable to complete registration. Please try again.';
-      setErrors({ form: message });
-      showToast({ title: 'Registration failed', description: message, variant: 'error' });
+      if (err instanceof ApiClientError) {
+        const nextErrors: RegisterErrors = {
+          form: err.detail,
+          fullName: err.fieldErrors?.full_name,
+          email: err.fieldErrors?.email,
+          password: err.fieldErrors?.password,
+        };
+        setErrors(nextErrors);
+        showToast({ title: 'Registration failed', description: err.detail, variant: 'error' });
+      } else {
+        const message = 'Unable to complete registration. Please try again.';
+        setErrors({ form: message });
+        showToast({ title: 'Registration failed', description: message, variant: 'error' });
+      }
     } finally {
       setIsSubmitting(false);
     }

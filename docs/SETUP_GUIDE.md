@@ -102,6 +102,24 @@ Deployment preparation:
 - `frontend/vercel.json` configures SPA route rewrites (`/(.*) -> /index.html`) and strict static security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
 - Never store secrets in `VITE_*` variables; set `VITE_API_BASE_URL` to your HTTPS production API URL before deploying.
 
+### Running Integrated Frontend + Backend Locally (Stage 5)
+
+1. Ensure root `.env` sets `FRONTEND_URL=http://localhost:5173` (and optional `CORS_ORIGINS`) matching your dev server origin.
+2. Start PostgreSQL (when testing DB-backed persistence) and launch the FastAPI server (`http://localhost:8000`):
+   ```powershell
+   cd backend
+   .\.venv\Scripts\uvicorn app.main:app --reload --port 8000
+   ```
+3. In a second terminal, launch the Vite frontend (`http://localhost:5173`):
+   ```powershell
+   cd frontend
+   Copy-Item .env.example .env.local   # Contains VITE_API_BASE_URL and VITE_API_TIMEOUT_MS=15000
+   npm run dev
+   ```
+4. Verify Stage 5 integration tests across both stacks:
+   - Backend (`backend/`): `.\.venv\Scripts\python.exe -m pytest -v`
+   - Frontend (`frontend/`): `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`
+
 ---
 
 ## 6. ML Pipeline Setup (Datasets, FAISS, LoRA)

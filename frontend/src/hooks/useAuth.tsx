@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   clearStoredTokens,
   readStoredTokens,
@@ -6,30 +14,42 @@ import {
   saveStoredTokens,
 } from '../services/apiClient';
 import { authService } from '../services/authService';
+import { ApiClientError } from '../types/api';
 import type { UserResponse } from '../types/auth';
 
 interface AuthContextValue {
   user: UserResponse | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  sessionError: string | null;
+  clearSessionError: () => void;
   login: (email: string, password: string, rememberMe: boolean) => Promise<UserResponse>;
   register: (fullName: string, email: string, password: string) => Promise<UserResponse>;
   logout: () => Promise<void>;
-  refreshUser: () => Promise<UserResponse | null>;
+  refreshUser: (signal?: AbortSignal) => Promise<UserResponse | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserResponse | null>(null);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(() => {
     const { accessToken, refreshToken } = readStoredTokens();
     return Boolean(accessToken || refreshToken);
   });
+  const inFlightMeRef = useRef<Promise<UserResponse | null> | null>(null);
 
-  const handleForceSignOut = useCallback(() => {
+  const clearSessionError = useCallback(() => {
+    setSessionError(null);
+  }, []);
+
+  const handleForceSignOut = useCallback((reason?: string) => {
     clearStoredTokens();
     setUser(null);
+    if (reason) {
+      setSessionError(reason);
+    }
   }, []);
 
   useEffect(() => {
@@ -37,22 +57,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => registerUnauthorizedHandler(null);
   }, [handleForceSignOut]);
 
-  const refreshUser = useCallback(async (): Promise<UserResponse | null> => {
+  const refreshUser = useCallback(async (signal?: AbortSignal): Promise<UserResponse | null> => {
     const { accessToken, refreshToken } = readStoredTokens();
     if (!accessToken && !refreshToken) {
       setUser(null);
       return null;
     }
 
-    try {
-      const profile = await authService.getCurrentUser();
-      setUser(profile);
-      return profile;
-    } catch {
-      clearStoredTokens();
-      setUser(null);
-      return null;
+    if (inFlightMeRef.current) {
+      return inFlightMeRef.current;
     }
+
+    const request = (async () => {
+      try {
+        const profile = await authService.getCurrentUser(signal);
+        setUser(profile);
+        setSessionError(null);
+        return profile;
+      } catch (err) {
+        if (err instanceof ApiClientError && err.isAborted) {
+          return null;
+        }
+        const isAuthFailure =
+          err instanceof ApiClientError && (err.status === 401 || err.status === 403);
+        if (isAuthFailure) {
+          clearStoredTokens();
+          setUser(null);
+          setSessionError(err.detail);
+        } else if (err instanceof ApiClientError && err.status === 0) {
+          setSessionError(err.detail);
+        } else {
+          clearStoredTokens();
+          setUser(null);
+        }
+        return null;
+      } finally {
+        inFlightMeRef.current = null;
+      }
+    })();
+
+    inFlightMeRef.current = request;
+    return request;
   }, []);
 
   useEffect(() => {
@@ -82,6 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       saveStoredTokens(tokens, rememberMe);
       const profile = await authService.getCurrentUser();
       setUser(profile);
+      setSessionError(null);
       return profile;
     },
     [],
@@ -96,6 +142,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       saveStoredTokens(auth.tokens, false);
       setUser(auth.user);
+      setSessionError(null);
       return auth.user;
     },
     [],
@@ -112,6 +159,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       clearStoredTokens();
       setUser(null);
+      setSessionError(null);
     }
   }, []);
 
@@ -120,12 +168,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user,
       isAuthenticated: user !== null,
       isLoading,
+      sessionError,
+      clearSessionError,
       login,
       register,
       logout,
       refreshUser,
     }),
-    [user, isLoading, login, register, logout, refreshUser],
+    [user, isLoading, sessionError, clearSessionError, login, register, logout, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
