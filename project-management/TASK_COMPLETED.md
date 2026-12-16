@@ -199,3 +199,25 @@
 - **Remaining Limitations:**
   - Stage 6–10 backend modules (AI generation, post history CRUD, profile PATCH/password change, dataset/exemplar ingestion, evaluation metrics) remain unimplemented and return honest `404` / pending UI states.
   - Authentication rate limiting and live PostgreSQL runtime/production CORS origin provisioning remain deployment prerequisites outside Stage 5.
+
+---
+
+## Stage 6: AI Content Generation (`feature/ai-content-generation`)
+- **Status:** Completed and verified across mocked backend and frontend suites
+- **Summary of Changes:**
+  - Added official `groq` (`>=0.13.0,<1.0.0`) and `google-genai` (`>=1.0.0,<2.0.0`) SDK dependencies in `backend/requirements.txt`, Stage 6 provider/retry/fallback/timeout settings in `backend/app/core/config.py`, and placeholders in `.env.example`.
+  - Implemented modular AI provider architecture in `backend/app/services/ai/` (`base.py`, `prompt_builder.py`, `groq_provider.py`, `gemini_provider.py`, `provider_factory.py`, `generation_service.py`) supporting Groq (primary), Google Gemini (alternative), bounded retry/controlled fallback (never switching away from explicit user provider choice), structured JSON/prose parsing, and process-local per-user rate limit budget.
+  - Extended `GenerationRun` and `GeneratedPost` in `backend/app/models/generation.py` (and `User` relationships) with nullable `user_id` ownership, optional `persona_id`, and Stage 6 generation metadata via Alembic migration `0003_stage6_generation_support.py`.
+  - Implemented authenticated, user-owned generation endpoints in `backend/app/api/v1/endpoints/generation.py` (`POST /api/v1/generate/single`, `POST /api/v1/generate/{generation_id}/regenerate`, `GET /api/v1/posts/{post_id}`, `PATCH /api/v1/posts/{post_id}`) with `backend/app/schemas/generation.py` and `backend/app/repositories/generation_repository.py`.
+  - Connected `frontend/src/pages/GeneratorPage.tsx` via `frontend/src/services/generationService.ts` and `frontend/src/types/post.ts` (all 8 tones, 8 formats, audience presets + custom audience, lengths, keywords, CTA, provider choice, inline content/hashtag edit, clipboard copy, regenerate, save, and abort/duplicate guards).
+  - Added mocked provider & integration tests (`backend/tests/test_stage6_generation.py`, `frontend/src/test/generator.test.tsx`, updated `pages.test.tsx` and `test_stage5_integration.py`) and updated `docs/API_DOCUMENTATION.md`, `docs/SETUP_GUIDE.md`, and `docs/USER_GUIDE.md`.
+- **Verification Performed:**
+  - `backend\.venv\Scripts\python.exe -m pytest -v`: **44 passed**, 0 failed, 0 skipped (`1` upstream Starlette `httpx2` warning; Alembic `upgrade head`/`check`/`downgrade base` + offline PostgreSQL DDL + mocked Groq/Gemini provider tests).
+  - `npm run typecheck` (`tsc -b --noEmit`): 0 errors.
+  - `npm run lint` (`eslint .`): 0 errors (`2` `react-refresh/only-export-components` warnings in `useAuth.tsx` and `useToast.tsx`).
+  - `npm test` (`vitest run`): 4 test files passed, **23 passed**, 0 failed.
+  - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`frontend/dist/`).
+- **Remaining Limitations:**
+  - Automated verification mocked Groq and Gemini SDK clients (no live paid API calls were executed without user-supplied provider API keys).
+  - Stage 7–11 backend features (dataset ingestion, FAISS RAG, LoRA fine-tuning, evaluation metrics, multi-item post history/search/favorites) remain intentionally deferred.
+  - Live PostgreSQL migration (`alembic upgrade head`) and distributed multi-worker rate limiting remain deployment prerequisites.

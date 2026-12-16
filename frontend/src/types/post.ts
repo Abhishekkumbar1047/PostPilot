@@ -1,20 +1,83 @@
-export type PostType =
-  | 'educational'
-  | 'professional'
+export type PostFormat =
+  | 'standard'
   | 'storytelling'
-  | 'promotional'
+  | 'educational'
+  | 'list_based'
   | 'thought_leadership'
-  | 'personal_branding';
+  | 'problem_solution'
+  | 'personal_experience'
+  | 'announcement';
+
+export type PostType = PostFormat | 'professional' | 'promotional' | 'personal_branding';
 
 export type WritingTone =
   | 'professional'
-  | 'friendly'
-  | 'inspirational'
   | 'conversational'
+  | 'inspirational'
+  | 'educational'
+  | 'thought_leadership'
+  | 'friendly'
+  | 'storytelling'
   | 'persuasive';
 
 export type ContentLength = 'short' | 'medium' | 'long';
+export type AIProviderName = 'groq' | 'gemini';
+export type AIProviderSelection = 'auto' | AIProviderName;
 
+export interface Stage6GenerateRequest {
+  topic: string;
+  description?: string;
+  target_audience: string;
+  tone: WritingTone;
+  post_format: PostFormat;
+  length: ContentLength;
+  keywords: string[];
+  call_to_action?: string;
+  provider?: AIProviderName;
+  include_hashtags: boolean;
+  include_emojis: boolean;
+}
+
+export interface Stage6UpdatePostRequest {
+  edited_content?: string;
+  hashtags?: string[];
+  is_saved?: boolean;
+}
+
+export interface Stage6GenerationMetadata {
+  latency_ms: number;
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  prompt_template_version: string;
+  fallback_used: boolean;
+  requested_provider?: string | null;
+}
+
+export interface Stage6GeneratedPost {
+  generation_id: string;
+  post_id: string;
+  topic: string;
+  description?: string | null;
+  target_audience: string;
+  tone: WritingTone | string;
+  post_format: PostFormat | string;
+  length: ContentLength | string;
+  hook?: string | null;
+  content: string;
+  edited_content?: string | null;
+  hashtags: string[];
+  call_to_action?: string | null;
+  provider: string;
+  model: string;
+  character_count: number;
+  word_count: number;
+  is_saved: boolean;
+  created_at: string;
+  updated_at: string;
+  generation_metadata: Stage6GenerationMetadata;
+}
+
+// Legacy/Stage 11 list types retained for HistoryPage & DashboardPage boundaries
 export interface GeneratePostRequest {
   topic: string;
   post_type: PostType;

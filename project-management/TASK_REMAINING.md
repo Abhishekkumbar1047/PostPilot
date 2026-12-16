@@ -43,8 +43,8 @@
   - Implement `ml/evaluation/evaluate_models.py` comparing Zero-Shot, RAG Few-Shot, and Local LoRA on the held-out test split (ROUGE-L, embedding alignment, length/hook/hashtag compliance, Distinct-n, cliché rate, latency).
 - [x] **Phase 15: Frontend Scaffolding (React + Vite + Tailwind CSS)** *(Completed in Stage 4 on `feature/frontend-development` — see `TASK_COMPLETED.md`)*
   - Initialized `frontend/` with Vite, React 18, TypeScript, Tailwind CSS, React Router v6, Recharts, layout shell, design system, auth context, centralized refresh-aware API client, and shared TypeScript interfaces.
-- [ ] **Phase 16: Frontend Persona Manager & Post Generation Studio** *(Studio UI completed in Stage 4; live Stage 5–6 Persona CRUD & generation API wiring pending)*
-  - Build Persona CRUD UI and wire Post Studio controls (`GeneratorPage.tsx`) to backend Stage 5–6 endpoints.
+- [ ] **Phase 16: Frontend Persona Manager & Post Generation Studio** *(Post Generation Studio wired to Stage 6 Groq/Gemini endpoints in `GeneratorPage.tsx`; Persona CRUD & RAG strategy binding pending later stages)*
+  - Build Persona CRUD UI and wire remaining persona/RAG strategy controls cleanly to backend APIs.
 - [ ] **Phase 17: Frontend Side-by-Side Comparison Workspace, Evaluation Dashboard & Post History** *(History & Evaluation UIs scaffolded in Stage 4 with honest empty states; Compare View & Stage 5–10 API integration pending)*
   - Build Compare View (side-by-side RAG vs. Local LoRA, retrieved exemplar inspector, 1–5 star ratings & winner vote) and wire Evaluation Dashboard charts (`EvaluationPage.tsx`) and Post History library (`HistoryPage.tsx`) to backend APIs.
 - [ ] **Phase 18: End-to-End Integration Testing & Final Verification** *(Stage 5 auth/health/CORS contract integration verified via Vitest 21 passed + Pytest 38 passed; full AI/DB E2E pending Stages 6–10)*
