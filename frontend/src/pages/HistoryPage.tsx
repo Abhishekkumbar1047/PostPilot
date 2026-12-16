@@ -44,34 +44,47 @@ export const HistoryPage: React.FC = () => {
   const [deletingPost, setDeletingPost] = useState<GeneratedPostRecord | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
-  const loadPosts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await postsService.listPosts({
-        search: search.trim() || undefined,
-        post_type: postTypeFilter,
-        favorite_only: favoriteOnly,
-        page,
-        page_size: pageSize,
-      });
-      setPosts(response.items);
-      setTotal(response.total);
-      setUnavailableReason(null);
-    } catch (err) {
-      setPosts([]);
-      setTotal(0);
-      setUnavailableReason(
-        err instanceof ApiClientError && err.status !== 404 && err.status !== 0
-          ? err.detail
-          : 'Content history API (/api/v1/posts) is not yet available (scheduled for Stage 5–6).',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [search, postTypeFilter, favoriteOnly, page]);
+  const loadPosts = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      try {
+        const response = await postsService.listPosts(
+          {
+            search: search.trim() || undefined,
+            post_type: postTypeFilter,
+            favorite_only: favoriteOnly,
+            page,
+            page_size: pageSize,
+          },
+          signal,
+        );
+        if (!signal?.aborted) {
+          setPosts(response.items);
+          setTotal(response.total);
+          setUnavailableReason(null);
+        }
+      } catch (err) {
+        if (err instanceof ApiClientError && err.isAborted) return;
+        setPosts([]);
+        setTotal(0);
+        setUnavailableReason(
+          err instanceof ApiClientError && err.status !== 404 && err.status !== 0
+            ? err.detail
+            : 'Content history API (/api/v1/posts) is not yet available (scheduled for Stage 5–6).',
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [search, postTypeFilter, favoriteOnly, page],
+  );
 
   useEffect(() => {
-    void loadPosts();
+    const controller = new AbortController();
+    void loadPosts(controller.signal);
+    return () => controller.abort();
   }, [loadPosts]);
 
   const sortedPosts = useMemo(() => {

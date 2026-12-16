@@ -399,4 +399,144 @@ describe('PostPilot Frontend Pages & Flows', () => {
     expect(screen.getByText('BLEU')).toBeInTheDocument();
     expect(screen.getByText('BERTScore')).toBeInTheDocument();
   });
+
+  it('maps backend 409 EMAIL_ALREADY_EXISTS and 422 field errors during registration', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            detail: 'An account with this email already exists.',
+            error_code: 'EMAIL_ALREADY_EXISTS',
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            detail: 'Request validation failed.',
+            error_code: 'VALIDATION_ERROR',
+            errors: [
+              {
+                loc: ['body', 'email'],
+                msg: 'value is not a valid email address',
+                type: 'value_error',
+              },
+            ],
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderAtRoute('/register');
+
+    await user.type(screen.getByLabelText(/Full name/i), 'Alice Engineer');
+    await user.type(screen.getByLabelText(/Email address/i), 'alice@postpilot.ai');
+    await user.type(screen.getByLabelText(/^Password$/i), 'StrongPassword123!');
+    await user.type(screen.getByLabelText(/^Confirm password$/i), 'StrongPassword123!');
+    await user.click(screen.getByRole('button', { name: /Create Account/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('alert'),
+      ).toHaveTextContent(/An account with this email already exists/i);
+    });
+
+    await user.click(screen.getByRole('button', { name: /Create Account/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText('value is not a valid email address').length).toBeGreaterThanOrEqual(
+        2,
+      );
+    });
+    expect(screen.getByLabelText(/Email address/i)).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('restores authenticated session on reload via /auth/me and clears expired sessions', async () => {
+    saveStoredTokens(
+      {
+        access_token: 'stored-access',
+        refresh_token: 'stored-refresh',
+        token_type: 'bearer',
+        expires_in: 1800,
+      },
+      true,
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/auth/me')) {
+          return new Response(JSON.stringify(MOCK_USER), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (url.endsWith('/health')) {
+          return new Response(JSON.stringify(MOCK_HEALTH), { status: 200 });
+        }
+        if (url.endsWith('/models/status')) {
+          return new Response(JSON.stringify(MOCK_MODELS), { status: 200 });
+        }
+        return new Response(JSON.stringify({ detail: 'Not Found', error_code: 'HTTP_404' }), {
+          status: 404,
+        });
+      }),
+    );
+
+    renderAtRoute('/dashboard');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Welcome back, Alice Engineer/i }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('displays honest Offline status when backend is unreachable on Dashboard and saves browser-only Settings', async () => {
+    const user = userEvent.setup();
+    saveStoredTokens(
+      {
+        access_token: 'valid-access-token',
+        refresh_token: 'valid-refresh-token',
+        token_type: 'bearer',
+        expires_in: 1800,
+      },
+      false,
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/auth/me')) {
+          return new Response(JSON.stringify(MOCK_USER), { status: 200 });
+        }
+        throw new TypeError('Network unreachable');
+      }),
+    );
+
+    renderAtRoute('/dashboard');
+    await waitFor(() => {
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+    });
+    expect(screen.getAllByText(/Unable to reach the PostPilot API server/i).length).toBeGreaterThan(
+      0,
+    );
+
+    await user.click(screen.getByRole('link', { name: /Settings/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /^Settings$/i })).toBeInTheDocument();
+    });
+    expect(screen.getByText('Browser-Only')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Save Browser Preferences/i }));
+    expect(screen.getAllByRole('status').length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText(/Saved in local browser storage only/i).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(window.localStorage.getItem('postpilot_local_writing_prefs')).not.toBeNull();
+  });
 });

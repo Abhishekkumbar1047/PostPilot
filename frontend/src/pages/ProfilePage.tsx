@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShieldCheck, UserCircle } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
@@ -17,6 +17,12 @@ export const ProfilePage: React.FC = () => {
   const [bio, setBio] = useState('');
   const [nameError, setNameError] = useState<string | undefined>();
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user?.full_name) {
+      setFullName(user.full_name);
+    }
+  }, [user?.full_name]);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();

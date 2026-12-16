@@ -18,7 +18,7 @@ interface LoginErrors {
 }
 
 export const LoginPage: React.FC = () => {
-  const { login } = useAuth();
+  const { login, sessionError, clearSessionError } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,6 +49,8 @@ export const LoginPage: React.FC = () => {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isSubmitting) return;
+    clearSessionError();
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -66,12 +68,18 @@ export const LoginPage: React.FC = () => {
       });
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      const message =
-        err instanceof ApiClientError
-          ? err.detail
-          : 'Unable to sign in. Please verify your credentials.';
-      setErrors({ form: message });
-      showToast({ title: 'Sign in failed', description: message, variant: 'error' });
+      if (err instanceof ApiClientError) {
+        setErrors({
+          form: err.detail,
+          email: err.fieldErrors?.email,
+          password: err.fieldErrors?.password,
+        });
+        showToast({ title: 'Sign in failed', description: err.detail, variant: 'error' });
+      } else {
+        const message = 'Unable to sign in. Please verify your credentials.';
+        setErrors({ form: message });
+        showToast({ title: 'Sign in failed', description: message, variant: 'error' });
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -94,12 +102,12 @@ export const LoginPage: React.FC = () => {
 
         <Card>
           <CardContent>
-            {errors.form && (
+            {(errors.form || sessionError) && (
               <div
                 role="alert"
                 className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
               >
-                {errors.form}
+                {errors.form ?? sessionError}
               </div>
             )}
 

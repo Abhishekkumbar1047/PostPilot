@@ -8,6 +8,38 @@ import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { evaluatePasswordStrength } from '../utils/validation';
 
+const LOCAL_PREFS_STORAGE_KEY = 'postpilot_local_writing_prefs';
+
+interface LocalWritingPreferences {
+  defaultTone: string;
+  preferredLength: string;
+  preferEmojis: boolean;
+  preferHashtags: boolean;
+}
+
+function readLocalPreferences(): LocalWritingPreferences {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_PREFS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<LocalWritingPreferences>;
+      return {
+        defaultTone: parsed.defaultTone ?? 'professional',
+        preferredLength: parsed.preferredLength ?? 'medium',
+        preferEmojis: Boolean(parsed.preferEmojis),
+        preferHashtags: parsed.preferHashtags ?? true,
+      };
+    }
+  } catch {
+    // Fall back to safe defaults if local storage is unavailable or malformed
+  }
+  return {
+    defaultTone: 'professional',
+    preferredLength: 'medium',
+    preferEmojis: false,
+    preferHashtags: true,
+  };
+}
+
 export const SettingsPage: React.FC = () => {
   const { user, logout } = useAuth();
   const { showToast } = useToast();
@@ -20,10 +52,11 @@ export const SettingsPage: React.FC = () => {
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwNotice, setPwNotice] = useState<string | null>(null);
 
-  const [defaultTone, setDefaultTone] = useState('professional');
-  const [preferredLength, setPreferredLength] = useState('medium');
-  const [preferEmojis, setPreferEmojis] = useState(false);
-  const [preferHashtags, setPreferHashtags] = useState(true);
+  const initialPrefs = readLocalPreferences();
+  const [defaultTone, setDefaultTone] = useState(initialPrefs.defaultTone);
+  const [preferredLength, setPreferredLength] = useState(initialPrefs.preferredLength);
+  const [preferEmojis, setPreferEmojis] = useState(initialPrefs.preferEmojis);
+  const [preferHashtags, setPreferHashtags] = useState(initialPrefs.preferHashtags);
   const [prefNotice, setPrefNotice] = useState<string | null>(null);
 
   const handlePasswordSubmit = (event: React.FormEvent) => {
@@ -53,10 +86,17 @@ export const SettingsPage: React.FC = () => {
 
   const handlePreferencesSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    const prefs: LocalWritingPreferences = {
+      defaultTone,
+      preferredLength,
+      preferEmojis,
+      preferHashtags,
+    };
+    window.localStorage.setItem(LOCAL_PREFS_STORAGE_KEY, JSON.stringify(prefs));
     const msg =
-      'Writing preference persistence is not yet backed by a user-settings API endpoint, so preferences are not persisted remotely.';
+      'Saved in local browser storage only. Server-synced account preferences require a backend user-settings endpoint (not yet implemented).';
     setPrefNotice(msg);
-    showToast({ title: 'Persistence pending', description: msg, variant: 'info' });
+    showToast({ title: 'Saved in browser only', description: msg, variant: 'info' });
   };
 
   const handleLogout = async () => {
@@ -172,11 +212,11 @@ export const SettingsPage: React.FC = () => {
                 <Sliders className="h-4 w-4 text-brand-600" />
                 Writing Preferences
               </CardTitle>
-              <Badge variant="warning">Not Persisted Yet</Badge>
+              <Badge variant="default">Browser-Only</Badge>
             </div>
             <CardDescription>
-              Default generation tone, length, emoji, and hashtag settings (pending backend
-              persistence).
+              Stored only in this browser&apos;s `localStorage`; backend account sync is not yet
+              implemented.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -241,7 +281,7 @@ export const SettingsPage: React.FC = () => {
               </p>
 
               <Button type="submit" variant="outline">
-                Save Preferences
+                Save Browser Preferences
               </Button>
             </form>
           </CardContent>

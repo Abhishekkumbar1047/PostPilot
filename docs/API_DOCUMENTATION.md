@@ -227,3 +227,18 @@ All errors follow a consistent JSON envelope:
   "error_code": "PERSONA_NOT_FOUND"
 }
 ```
+
+FastAPI request-validation failures (`422 Unprocessable Content`) include a structured `errors` list alongside `error_code: "VALIDATION_ERROR"` (`loc`, `msg`, `type`), which the frontend API client maps to inline field errors. Authentication endpoints also emit specific codes including `EMAIL_ALREADY_EXISTS` (`409`), `INVALID_CREDENTIALS` (`401`), `INACTIVE_USER` (`403`), `TOKEN_REVOKED` (`401`), and `TOKEN_REUSE_DETECTED` (`401`).
+
+---
+
+## 8. Stage 5 Integration Contract Status
+
+- **Live Integrated Endpoints (Stages 1–3 + Stage 5):**
+  - `GET /api/v1/health`, `GET /api/v1/models/status`
+  - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
+- **Pending Future-Stage Endpoints (Sections 2–6 above):**
+  - `/api/v1/personas`, `/api/v1/generate/*`, `/api/v1/posts`, `/api/v1/exemplars`, `/api/v1/evaluations/*`, `PATCH /api/v1/auth/me`, and `/api/v1/auth/change-password` return `404` (`HTTP_404`) until Stages 6–10 are implemented; the frontend renders honest pending/empty states rather than synthetic data.
+- **CORS & Frontend Configuration:**
+  - Backend `CORSMiddleware` allows explicit configured origins (`FRONTEND_URL` default `http://localhost:5173`, `CORS_ORIGINS`, plus `http://127.0.0.1:5173` in `development`) with `allow_credentials=True` (no wildcard `*`).
+  - Frontend reads `VITE_API_BASE_URL` (default `http://localhost:8000/api/v1`) and `VITE_API_TIMEOUT_MS` (default `15000`) via `frontend/src/services/apiClient.ts` with single-flight `/auth/refresh` rotation on `401` and caller `AbortSignal` cleanup.
