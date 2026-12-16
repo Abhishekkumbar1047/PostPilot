@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Boolean, String
+from sqlalchemy import Boolean, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.base import Base, JSONBCompat, TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
+    from app.models.activity import UserActivity
     from app.models.dataset import Dataset, DatasetRecord
     from app.models.dataset_index import DatasetIndex
     from app.models.evaluation_benchmark import (
@@ -34,6 +35,9 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="user")
+    preferences_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONBCompat, nullable=False, default=dict, server_default=text("'{}'")
+    )
 
     personas: Mapped[list[PersonaProfile]] = relationship(
         back_populates="user",
@@ -93,6 +97,11 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     human_evaluations: Mapped[list[HumanEvaluation]] = relationship(
         back_populates="reviewer",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    activities: Mapped[list[UserActivity]] = relationship(
+        back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
     )

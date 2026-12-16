@@ -212,3 +212,12 @@ Deployment preparation:
   - `EVAL_ALLOW_AUTO_MODEL_DOWNLOAD=false` (prevents silent Hugging Face weight downloads during tests/evaluation; `bert_score` and un-cached `semantic_similarity` report `unavailable` until optional dependencies/models are installed locally)
   - `EVAL_ENABLE_COST_ESTIMATION=false` (never fabricates USD costs)
 - **Migration & Offline Testing:** Alembic revision `0007_stage10_evaluation` adds `evaluation_datasets`, `evaluation_examples`, `evaluation_runs`, `evaluation_results`, and `human_evaluations` (verified via offline PostgreSQL DDL and isolated SQLite `upgrade head` / `alembic check` / `downgrade base`). Backend tests (`pytest tests/test_stage10_evaluation.py -v`) and frontend tests (`vitest run src/test/evaluation.test.tsx`) run strictly without GPU, Docker, or live API keys using mocked providers and deterministic embedders.
+
+---
+
+## 8. Stage 11 Complete Application Migration & Verification
+
+- **Database Schema Updates (`0008_stage11_complete_app`):** Adds `users.preferences_json`, `generated_posts.deleted_at` (soft-delete), and `user_activities` table (chaining cleanly from `0007_stage10_evaluation`). Verified via offline PostgreSQL DDL and isolated SQLite `upgrade head` / `alembic check` / `downgrade base`.
+- **Full Regression Commands:**
+  - Backend: `backend\.venv\Scripts\python.exe -m pytest -v` (isolated SQLite DBs + mocked AI providers, zero Docker or GPU required)
+  - Frontend: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` in `frontend/` (mocked API flows).

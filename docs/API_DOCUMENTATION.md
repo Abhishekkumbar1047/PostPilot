@@ -324,3 +324,18 @@ All Stage 10 endpoints require Bearer JWT authentication, enforce strict per-use
 - **`POST /api/v1/evaluations/runs`** (`201 Created` when runnable / `503 EVALUATION_METHODS_UNAVAILABLE`), **`GET /api/v1/evaluations/runs`**, **`GET /api/v1/evaluations/runs/{run_id}`**, **`POST /api/v1/evaluations/runs/{run_id}/cancel`**, **`GET /api/v1/evaluations/runs/{run_id}/results`**: Execute bounded comparative runs over identical prompts cleanly recording partial failures (`partially_completed`) without masking errors, run provenance, observed latency/token telemetry (`estimated_cost_usd` kept `null` unless pricing enabled), and non-terminal run cancellation.
 - **`POST /api/v1/evaluations/compare`** (`200 OK`): Aggregates per-method averages, metric sample counts, human review averages, and prompt-by-prompt aligned outputs (`aligned_examples`), explicitly reporting `comparable=false` and withholding `winner_declaration` when methods failed or prompt coverage differs.
 - **`POST /api/v1/evaluations/results/{result_id}/reviews`** (`201 Created`) & **`GET /api/v1/evaluations/results/{result_id}/reviews`** (`200 OK`): Persist and aggregate user-owned 1–5 Likert ratings (`relevance`, `readability`, `professional_tone`, `engagement_potential`, `originality`, `overall_quality`) and qualitative comments.
+
+---
+
+## 13. Stage 11 Post Management, User Profile, Preferences & Dashboard Endpoints
+
+All Stage 11 endpoints require Bearer JWT authentication, enforce strict user ownership (`403 POST_ACCESS_DENIED`), preserve legacy `404` on `/api/v1/posts` (for Stage 5 unimplemented-route contract stability), and never expose secrets or private content in activity feeds.
+
+- **`GET /api/v1/posts/history`** (`200 OK`): Paginated (`page >= 1`, `1 <= page_size <= 50`), user-scoped history of non-deleted generated posts (`deleted_at IS NULL`) supporting parameterized `search` (`topic`, `description`, `content`, `edited_content`, `target_audience`), filters (`tone`, `post_format`, `provider`, `generation_mode`, `is_saved`, `date_from`, `date_to`), and deterministic `sort_by` (`newest`, `oldest`, `recently_updated`).
+- **`PATCH /api/v1/posts/{post_id}`** (`200 OK` / `409 POST_CONFLICT`): Extends Stage 6 edit/save endpoint with optional `expected_updated_at` optimistic concurrency checks while preserving original `content`, `provider`, `model`, and prompt telemetry.
+- **`POST /api/v1/posts/{post_id}/favorite`** & **`DELETE /api/v1/posts/{post_id}/favorite`** (`200 OK`): Idempotently toggle persistent favorite status (`is_saved`) without creating duplicate rows or activity logs.
+- **`DELETE /api/v1/posts/{post_id}`** (`200 OK`): Sets `generated_posts.deleted_at` (soft-delete) so posts vanish from active history/dashboard/search while keeping parent `generation_runs` and `evaluation_results` provenance intact.
+- **`PATCH /api/v1/users/me`** (`200 OK`): Updates permitted display field (`full_name`) strictly using `extra="forbid"` (immutable `email`, `role`, `is_active`, and credentials).
+- **`GET /api/v1/users/me/preferences`** & **`PATCH /api/v1/users/me/preferences`** (`200 OK`): Load and persist validated AI generation defaults in `users.preferences_json` (`extra="forbid"` rejects invalid providers, modes, or secret fields).
+- **`GET /api/v1/dashboard/summary`** (`200 OK`): Returns SQL-aggregated user-scoped counts (`total_posts`, `posts_this_week`, `posts_this_month`, `total_favorites`, `most_used_tone`, `most_used_format`, `mode_breakdown`, `provider_breakdown`, `datasets_count`, `evaluation_runs_count`, and up to 5 recent non-deleted posts).
+- **`GET /api/v1/dashboard/activity`** (`200 OK`): Returns newest `limit` (`1..50`) `UserActivity` events owned by `current_user` with sanitized non-sensitive display metadata.

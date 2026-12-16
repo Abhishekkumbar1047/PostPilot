@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Check,
   Copy,
+  Download,
   Edit3,
   Eye,
+  FilterX,
   History as HistoryIcon,
+  RefreshCw,
   Search,
   Star,
   Trash2,
@@ -15,62 +18,189 @@ import { EmptyState, LoadingSpinner, Modal } from '../components/ui/Feedback';
 import { Badge, Input, Select, Textarea } from '../components/ui/FormControls';
 import { useClipboard } from '../hooks/useClipboard';
 import { useToast } from '../hooks/useToast';
-import { postsService } from '../services/stageServices';
+import { postApiService } from '../services/postService';
 import { ApiClientError } from '../types/api';
-import type { GeneratedPostRecord } from '../types/post';
+import type { PostSortBy, Stage6GeneratedPost } from '../types/post';
+import {
+  buildSafeFilename,
+  formatPostDownloadBody,
+  triggerTextDownload,
+} from '../utils/download';
 import { formatDateTime } from '../utils/validation';
 
-type SortOption = 'newest' | 'oldest' | 'longest' | 'shortest';
+interface NormalizedHistoryPost {
+  id: string;
+  generationId: string;
+  topic: string;
+  targetAudience: string;
+  postFormat: string;
+  tone: string;
+  length: string;
+  content: string;
+  editedContent: string | null;
+  hashtags: string[];
+  characterCount: number;
+  wordCount: number;
+  provider: string;
+  model: string;
+  generationMode: string;
+  isFavorite: boolean;
+  createdAt: string;
+  updatedAt: string;
+  rawForDownload: Stage6GeneratedPost;
+}
+
+function normalizeHistoryItem(item: Record<string, unknown>): NormalizedHistoryPost {
+  const meta =
+    item.generation_metadata && typeof item.generation_metadata === 'object'
+      ? (item.generation_metadata as Record<string, unknown>)
+      : {};
+  const id = String(item.post_id ?? item.id ?? '');
+  const generationId = String(item.generation_id ?? id);
+  const content = String(item.content ?? '');
+  const editedContent =
+    typeof item.edited_content === 'string' && item.edited_content.trim()
+      ? item.edited_content
+      : null;
+  const activeText = editedContent ?? content;
+  const hashtags = Array.isArray(item.hashtags) ? item.hashtags.map((t) => String(t)) : [];
+  const topic = String(item.topic ?? 'Untitled Post');
+  const postFormat = String(item.post_format ?? item.post_type ?? 'standard');
+  const tone = String(item.tone ?? item.writing_tone ?? 'professional');
+  const length = String(item.length ?? 'medium');
+  const provider = String(item.provider ?? item.strategy ?? 'groq');
+  const model = String(item.model ?? 'llama-3.1-8b-instant');
+  const generationMode = String(meta.generation_mode ?? item.strategy ?? 'standard');
+  const isFavorite = Boolean(item.is_saved ?? item.is_favorite ?? false);
+  const createdAt = String(item.created_at ?? '');
+  const updatedAt = String(item.updated_at ?? createdAt);
+
+  return {
+    id,
+    generationId,
+    topic,
+    targetAudience: String(item.target_audience ?? 'Business Professionals'),
+    postFormat,
+    tone,
+    length,
+    content,
+    editedContent,
+    hashtags,
+    characterCount: Number(item.character_count ?? activeText.length),
+    wordCount: Number(item.word_count ?? activeText.split(/\s+/).filter(Boolean).length),
+    provider,
+    model,
+    generationMode,
+    isFavorite,
+    createdAt,
+    updatedAt,
+    rawForDownload: {
+      generation_id: generationId,
+      post_id: id,
+      topic,
+      target_audience: String(item.target_audience ?? 'Business Professionals'),
+      tone,
+      post_format: postFormat,
+      length,
+      content,
+      edited_content: editedContent,
+      hashtags,
+      provider,
+      model,
+      character_count: Number(item.character_count ?? activeText.length),
+      word_count: Number(item.word_count ?? activeText.split(/\s+/).filter(Boolean).length),
+      is_saved: isFavorite,
+      created_at: createdAt,
+      updated_at: updatedAt,
+      generation_metadata: {
+        latency_ms: Number(meta.latency_ms ?? 0),
+        prompt_template_version: String(meta.prompt_template_version ?? 'stage6-v1'),
+        fallback_used: Boolean(meta.fallback_used ?? false),
+        generation_mode: generationMode,
+      },
+    },
+  };
+}
+
+function parseHashtagInput(raw: string): string[] {
+  return raw
+    .split(/[,\s]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((tag) => (tag.startsWith('#') ? tag : `#${tag}`))
+    .slice(0, 15);
+}
 
 export const HistoryPage: React.FC = () => {
   const { showToast } = useToast();
   const { copied, copy } = useClipboard();
 
-  const [posts, setPosts] = useState<GeneratedPostRecord[]>([]);
+  const [posts, setPosts] = useState<NormalizedHistoryPost[]>([]);
   const [total, setTotal] = useState(0);
+  const [hasNext, setHasNext] = useState(false);
+  const [hasPrev, setHasPrev] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [postTypeFilter, setPostTypeFilter] = useState('all');
+  const [formatFilter, setFormatFilter] = useState('all');
+  const [toneFilter, setToneFilter] = useState('all');
+  const [providerFilter, setProviderFilter] = useState('all');
+  const [modeFilter, setModeFilter] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [favoriteOnly, setFavoriteOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortOption>('newest');
+  const [sortBy, setSortBy] = useState<PostSortBy>('newest');
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
-  const [previewPost, setPreviewPost] = useState<GeneratedPostRecord | null>(null);
-  const [editingPost, setEditingPost] = useState<GeneratedPostRecord | null>(null);
+  const [previewPost, setPreviewPost] = useState<NormalizedHistoryPost | null>(null);
+  const [editingPost, setEditingPost] = useState<NormalizedHistoryPost | null>(null);
   const [editDraft, setEditDraft] = useState('');
-  const [deletingPost, setDeletingPost] = useState<GeneratedPostRecord | null>(null);
+  const [editHashtags, setEditHashtags] = useState('');
+  const [deletingPost, setDeletingPost] = useState<NormalizedHistoryPost | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
   const loadPosts = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
       try {
-        const response = await postsService.listPosts(
+        const res = await postApiService.listHistory(
           {
             search: search.trim() || undefined,
-            post_type: postTypeFilter,
-            favorite_only: favoriteOnly,
+            post_format: formatFilter !== 'all' ? formatFilter : undefined,
+            tone: toneFilter !== 'all' ? toneFilter : undefined,
+            provider: providerFilter !== 'all' ? providerFilter : undefined,
+            generation_mode: modeFilter !== 'all' ? modeFilter : undefined,
+            is_saved: favoriteOnly ? true : undefined,
+            date_from: dateFrom ? `${dateFrom}T00:00:00Z` : undefined,
+            date_to: dateTo ? `${dateTo}T23:59:59Z` : undefined,
+            sort_by: sortBy,
             page,
             page_size: pageSize,
           },
           signal,
         );
         if (!signal?.aborted) {
-          setPosts(response.items);
-          setTotal(response.total);
-          setUnavailableReason(null);
+          const normalized = (res.items as unknown as Array<Record<string, unknown>>).map(
+            normalizeHistoryItem,
+          );
+          setPosts(normalized);
+          setTotal(res.total);
+          setHasNext(Boolean(res.has_next ?? page * pageSize < res.total));
+          setHasPrev(Boolean(res.has_prev ?? page > 1));
+          setErrorBanner(null);
         }
       } catch (err) {
         if (err instanceof ApiClientError && err.isAborted) return;
         setPosts([]);
         setTotal(0);
-        setUnavailableReason(
-          err instanceof ApiClientError && err.status !== 404 && err.status !== 0
+        setHasNext(false);
+        setHasPrev(false);
+        setErrorBanner(
+          err instanceof ApiClientError
             ? err.detail
-            : 'Content history API (/api/v1/posts) is not yet available (scheduled for Stage 5–6).',
+            : 'Unable to load generated post history from the backend.',
         );
       } finally {
         if (!signal?.aborted) {
@@ -78,7 +208,7 @@ export const HistoryPage: React.FC = () => {
         }
       }
     },
-    [search, postTypeFilter, favoriteOnly, page],
+    [search, formatFilter, toneFilter, providerFilter, modeFilter, dateFrom, dateTo, favoriteOnly, sortBy, page],
   );
 
   useEffect(() => {
@@ -87,48 +217,104 @@ export const HistoryPage: React.FC = () => {
     return () => controller.abort();
   }, [loadPosts]);
 
-  const sortedPosts = useMemo(() => {
-    const items = [...posts];
-    switch (sortBy) {
-      case 'oldest':
-        return items.sort(
-          (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-        );
-      case 'longest':
-        return items.sort((a, b) => b.character_count - a.character_count);
-      case 'shortest':
-        return items.sort((a, b) => a.character_count - b.character_count);
-      case 'newest':
-      default:
-        return items.sort(
-          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-        );
-    }
-  }, [posts, sortBy]);
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+      formatFilter !== 'all' ||
+      toneFilter !== 'all' ||
+      providerFilter !== 'all' ||
+      modeFilter !== 'all' ||
+      dateFrom ||
+      dateTo ||
+      favoriteOnly ||
+      sortBy !== 'newest',
+  );
 
-  const handleToggleFavorite = async (post: GeneratedPostRecord) => {
-    try {
-      const updated = await postsService.updatePost(post.id, { is_saved: !post.is_favorite });
-      setPosts((prev) => prev.map((item) => (item.id === post.id ? updated : item)));
+  const handleClearFilters = () => {
+    setSearch('');
+    setFormatFilter('all');
+    setToneFilter('all');
+    setProviderFilter('all');
+    setModeFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    setFavoriteOnly(false);
+    setSortBy('newest');
+    setPage(1);
+  };
+
+  const handleCopyPost = async (post: NormalizedHistoryPost) => {
+    const activeBody = post.editedContent ?? post.content;
+    const text = post.hashtags.length > 0 ? `${activeBody}\n\n${post.hashtags.join(' ')}` : activeBody;
+    const ok = await copy(text);
+    if (ok) {
+      showToast({ title: 'Copied post content', variant: 'success' });
+    } else {
       showToast({
-        title: updated.is_favorite ? 'Added to favorites' : 'Removed from favorites',
+        title: 'Clipboard unavailable',
+        description: 'Copy failed in this browser context. Select text manually inside Preview.',
+        variant: 'warning',
+      });
+    }
+  };
+
+  const handleDownloadPost = (post: NormalizedHistoryPost, format: 'txt' | 'md') => {
+    const body = formatPostDownloadBody(post.rawForDownload, format);
+    const filename = buildSafeFilename(post.topic, format);
+    triggerTextDownload(body, filename, format);
+    showToast({ title: `Downloaded ${filename}`, variant: 'success' });
+  };
+
+  const handleToggleFavorite = async (post: NormalizedHistoryPost) => {
+    try {
+      const updatedRaw = post.isFavorite
+        ? await postApiService.unfavoritePost(post.id)
+        : await postApiService.favoritePost(post.id);
+      const updated = normalizeHistoryItem(updatedRaw as unknown as Record<string, unknown>);
+      setPosts((prev) =>
+        favoriteOnly && !updated.isFavorite
+          ? prev.filter((item) => item.id !== post.id)
+          : prev.map((item) => (item.id === post.id ? updated : item)),
+      );
+      if (favoriteOnly && !updated.isFavorite) {
+        setTotal((t) => Math.max(0, t - 1));
+      }
+      showToast({
+        title: updated.isFavorite ? 'Added to favorites' : 'Removed from favorites',
         variant: 'success',
       });
-    } catch {
-      showToast({ title: 'Update unavailable', variant: 'warning' });
+    } catch (err) {
+      showToast({
+        title: 'Could not update favorite status',
+        description: err instanceof ApiClientError ? err.detail : 'Request failed cleanly.',
+        variant: 'error',
+      });
     }
   };
 
   const handleSaveEdit = async () => {
     if (!editingPost) return;
+    const trimmed = editDraft.trim();
+    if (!trimmed) {
+      showToast({ title: 'Post content cannot be empty.', variant: 'warning' });
+      return;
+    }
     setActionLoading(true);
     try {
-      const updated = await postsService.updatePost(editingPost.id, { edited_content: editDraft });
+      const updatedRaw = await postApiService.updatePost(editingPost.id, {
+        edited_content: trimmed,
+        hashtags: parseHashtagInput(editHashtags),
+        expected_updated_at: editingPost.updatedAt || undefined,
+      });
+      const updated = normalizeHistoryItem(updatedRaw as unknown as Record<string, unknown>);
       setPosts((prev) => prev.map((item) => (item.id === editingPost.id ? updated : item)));
       setEditingPost(null);
-      showToast({ title: 'Post updated', variant: 'success' });
-    } catch {
-      showToast({ title: 'Edit unavailable', variant: 'warning' });
+      showToast({ title: 'Post changes saved to account', variant: 'success' });
+    } catch (err) {
+      showToast({
+        title: 'Unable to save post edits',
+        description: err instanceof ApiClientError ? err.detail : 'Save failed cleanly.',
+        variant: 'error',
+      });
     } finally {
       setActionLoading(false);
     }
@@ -138,12 +324,16 @@ export const HistoryPage: React.FC = () => {
     if (!deletingPost) return;
     setActionLoading(true);
     try {
-      await postsService.deletePost(deletingPost.id);
-      setPosts((prev) => prev.filter((item) => item.id !== deletingPost.id));
+      await postApiService.deletePost(deletingPost.id);
       setDeletingPost(null);
-      showToast({ title: 'Post deleted', variant: 'success' });
-    } catch {
-      showToast({ title: 'Delete unavailable', variant: 'warning' });
+      showToast({ title: 'Post removed from history', variant: 'success' });
+      await loadPosts();
+    } catch (err) {
+      showToast({
+        title: 'Could not delete post',
+        description: err instanceof ApiClientError ? err.detail : 'Delete failed cleanly.',
+        variant: 'error',
+      });
     } finally {
       setActionLoading(false);
     }
@@ -153,21 +343,32 @@ export const HistoryPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Content History</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Search, filter, preview, edit, favorite, copy, and manage generated LinkedIn drafts.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Content History</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Search, filter, sort, favorite, edit, copy, download, or delete your persisted LinkedIn
+            posts.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => void loadPosts()}
+          leftIcon={<RefreshCw className="h-4 w-4" />}
+        >
+          Refresh
+        </Button>
       </div>
 
       {/* Filters Bar */}
       <Card>
-        <CardContent className="p-4">
+        <CardContent className="space-y-3 p-4">
           <div className="grid gap-3 md:grid-cols-12 md:items-end">
             <div className="md:col-span-4">
               <Input
                 label="Search posts"
-                placeholder="Search by topic or keywords..."
+                placeholder="Search topic, content, or audience..."
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -176,35 +377,116 @@ export const HistoryPage: React.FC = () => {
                 rightElement={<Search className="h-4 w-4 text-slate-400" />}
               />
             </div>
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
               <Select
-                label="Post Type"
-                value={postTypeFilter}
+                label="Format"
+                value={formatFilter}
                 onChange={(e) => {
-                  setPostTypeFilter(e.target.value);
+                  setFormatFilter(e.target.value);
                   setPage(1);
                 }}
                 options={[
-                  { value: 'all', label: 'All Types' },
+                  { value: 'all', label: 'All Formats' },
+                  { value: 'standard', label: 'Standard' },
                   { value: 'educational', label: 'Educational' },
-                  { value: 'professional', label: 'Professional' },
                   { value: 'storytelling', label: 'Storytelling' },
-                  { value: 'promotional', label: 'Promotional' },
+                  { value: 'list_based', label: 'List-Based' },
                   { value: 'thought_leadership', label: 'Thought Leadership' },
-                  { value: 'personal_branding', label: 'Personal Branding' },
+                  { value: 'problem_solution', label: 'Problem & Solution' },
+                  { value: 'personal_experience', label: 'Personal Experience' },
+                  { value: 'announcement', label: 'Announcement' },
                 ]}
               />
             </div>
+            <div className="md:col-span-2">
+              <Select
+                label="Tone"
+                value={toneFilter}
+                onChange={(e) => {
+                  setToneFilter(e.target.value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All Tones' },
+                  { value: 'professional', label: 'Professional' },
+                  { value: 'conversational', label: 'Conversational' },
+                  { value: 'educational', label: 'Educational' },
+                  { value: 'inspirational', label: 'Inspirational' },
+                  { value: 'thought_leadership', label: 'Thought Leadership' },
+                  { value: 'friendly', label: 'Friendly' },
+                  { value: 'storytelling', label: 'Storytelling' },
+                  { value: 'persuasive', label: 'Persuasive' },
+                ]}
+              />
+            </div>
+            <div className="md:col-span-2">
+              <Select
+                label="Provider"
+                value={providerFilter}
+                onChange={(e) => {
+                  setProviderFilter(e.target.value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All Providers' },
+                  { value: 'groq', label: 'Groq' },
+                  { value: 'gemini', label: 'Gemini' },
+                ]}
+              />
+            </div>
+            <div className="md:col-span-2">
+              <Select
+                label="Mode"
+                value={modeFilter}
+                onChange={(e) => {
+                  setModeFilter(e.target.value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All Modes' },
+                  { value: 'standard', label: 'Standard AI' },
+                  { value: 'rag_few_shot', label: 'RAG + Few-Shot' },
+                  { value: 'local_lora', label: 'Local LoRA' },
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-12 md:items-end">
             <div className="md:col-span-3">
+              <Input
+                label="Created From"
+                type="date"
+                value={dateFrom}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="md:col-span-3">
+              <Input
+                label="Created To"
+                type="date"
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="md:col-span-2">
               <Select
                 label="Sort By"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                onChange={(e) => {
+                  setSortBy(e.target.value as PostSortBy);
+                  setPage(1);
+                }}
                 options={[
                   { value: 'newest', label: 'Newest First' },
                   { value: 'oldest', label: 'Oldest First' },
-                  { value: 'longest', label: 'Longest Content' },
-                  { value: 'shortest', label: 'Shortest Content' },
+                  { value: 'recently_updated', label: 'Recently Updated' },
                 ]}
               />
             </div>
@@ -219,19 +501,39 @@ export const HistoryPage: React.FC = () => {
                   }}
                   className="h-4 w-4 rounded border-slate-300 text-brand-600"
                 />
-                <span>Favorites</span>
+                <span>Favorites Only</span>
               </label>
+            </div>
+            <div className="md:col-span-2">
+              <Button
+                variant="outline"
+                className="w-full"
+                disabled={!hasActiveFilters}
+                onClick={handleClearFilters}
+                leftIcon={<FilterX className="h-4 w-4" />}
+              >
+                Clear Filters
+              </Button>
             </div>
           </div>
         </CardContent>
       </Card>
+
+      {errorBanner && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
+          {errorBanner}
+        </div>
+      )}
 
       {/* Post List */}
       <Card>
         <CardHeader>
           <CardTitle>Saved &amp; Generated Drafts</CardTitle>
           <CardDescription>
-            Showing {sortedPosts.length} of {total} posts
+            Showing {posts.length} of {total} posts
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -239,10 +541,10 @@ export const HistoryPage: React.FC = () => {
             <div className="py-12">
               <LoadingSpinner label="Loading post history..." />
             </div>
-          ) : sortedPosts.length > 0 ? (
+          ) : posts.length > 0 ? (
             <div className="space-y-4">
-              {sortedPosts.map((post) => {
-                const bodyText = post.edited_content ?? post.content;
+              {posts.map((post) => {
+                const bodyText = post.editedContent ?? post.content;
                 return (
                   <div
                     key={post.id}
@@ -251,12 +553,16 @@ export const HistoryPage: React.FC = () => {
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-sm font-semibold text-slate-900">{post.topic}</h3>
-                        <Badge variant="brand">{post.post_type}</Badge>
-                        <Badge>{post.writing_tone}</Badge>
+                        <Badge variant="brand">{post.postFormat}</Badge>
+                        <Badge>{post.tone}</Badge>
+                        <Badge>{post.provider}</Badge>
+                        {post.isFavorite && <Badge variant="warning">Favorite</Badge>}
+                        {post.editedContent && <Badge variant="info">User Edited</Badge>}
                       </div>
                       <p className="line-clamp-2 text-sm text-slate-600">{bodyText}</p>
                       <p className="text-xs text-slate-400">
-                        {formatDateTime(post.created_at)} • {post.character_count} chars
+                        {formatDateTime(post.createdAt)} • {post.wordCount} words •{' '}
+                        {post.characterCount} chars • Mode: {post.generationMode}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -273,7 +579,7 @@ export const HistoryPage: React.FC = () => {
                         variant="ghost"
                         size="sm"
                         aria-label={`Copy ${post.topic}`}
-                        onClick={() => void copy(bodyText)}
+                        onClick={() => void handleCopyPost(post)}
                         leftIcon={
                           copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />
                         }
@@ -283,17 +589,35 @@ export const HistoryPage: React.FC = () => {
                       <Button
                         variant="ghost"
                         size="sm"
+                        aria-label={`Download TXT ${post.topic}`}
+                        onClick={() => handleDownloadPost(post, 'txt')}
+                        leftIcon={<Download className="h-3.5 w-3.5" />}
+                      >
+                        .txt
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Download MD ${post.topic}`}
+                        onClick={() => handleDownloadPost(post, 'md')}
+                        leftIcon={<Download className="h-3.5 w-3.5" />}
+                      >
+                        .md
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         aria-label={`Favorite ${post.topic}`}
                         onClick={() => void handleToggleFavorite(post)}
                         leftIcon={
                           <Star
                             className={`h-3.5 w-3.5 ${
-                              post.is_favorite ? 'fill-amber-400 text-amber-500' : ''
+                              post.isFavorite ? 'fill-amber-400 text-amber-500' : ''
                             }`}
                           />
                         }
                       >
-                        Save
+                        {post.isFavorite ? 'Favorited' : 'Favorite'}
                       </Button>
                       <Button
                         variant="ghost"
@@ -302,6 +626,7 @@ export const HistoryPage: React.FC = () => {
                         onClick={() => {
                           setEditingPost(post);
                           setEditDraft(bodyText);
+                          setEditHashtags(post.hashtags.join(' '));
                         }}
                         leftIcon={<Edit3 className="h-3.5 w-3.5" />}
                       >
@@ -329,7 +654,7 @@ export const HistoryPage: React.FC = () => {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={page <= 1}
+                    disabled={!hasPrev || page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                   >
                     Previous
@@ -337,7 +662,7 @@ export const HistoryPage: React.FC = () => {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={page >= totalPages}
+                    disabled={!hasNext || page >= totalPages}
                     onClick={() => setPage((p) => p + 1)}
                   >
                     Next
@@ -348,11 +673,12 @@ export const HistoryPage: React.FC = () => {
           ) : (
             <EmptyState
               icon={<HistoryIcon className="h-6 w-6" />}
-              badgeText={unavailableReason ? 'Pending Backend Stage 5–6' : 'Empty'}
+              badgeText={hasActiveFilters ? 'No Matches' : 'Empty'}
               title="No content history available"
               description={
-                unavailableReason ??
-                'No generated posts match your current search or filter criteria.'
+                hasActiveFilters
+                  ? 'No generated posts match your current search or filter criteria.'
+                  : 'Generate your first LinkedIn post from the Post Generator studio to start building your history.'
               }
             />
           )}
@@ -366,21 +692,61 @@ export const HistoryPage: React.FC = () => {
         title={previewPost?.topic ?? 'Post Preview'}
         footer={
           <>
-            <Button
-              variant="outline"
-              onClick={() =>
-                void copy(previewPost?.edited_content ?? previewPost?.content ?? '')
-              }
-            >
-              Copy Text
-            </Button>
+            {previewPost && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => void handleCopyPost(previewPost)}
+                >
+                  Copy Text
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => handleDownloadPost(previewPost, 'md')}
+                >
+                  Download Markdown
+                </Button>
+              </>
+            )}
             <Button onClick={() => setPreviewPost(null)}>Close</Button>
           </>
         }
       >
-        <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-          {previewPost?.edited_content ?? previewPost?.content}
-        </div>
+        {previewPost && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="brand">{previewPost.provider} ({previewPost.model})</Badge>
+              <Badge>{previewPost.generationMode}</Badge>
+              <Badge>{previewPost.postFormat}</Badge>
+              <Badge>{previewPost.tone}</Badge>
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {previewPost.editedContent
+                  ? 'Active User-Edited Version'
+                  : 'AI-Generated Content'}
+              </p>
+              <div className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-800">
+                {previewPost.editedContent ?? previewPost.content}
+              </div>
+            </div>
+            {previewPost.editedContent && (
+              <div>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Original AI Output (Preserved)
+                </p>
+                <div className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-600">
+                  {previewPost.content}
+                </div>
+              </div>
+            )}
+            {previewPost.hashtags.length > 0 && (
+              <p className="text-xs font-medium text-brand-700">
+                {previewPost.hashtags.join(' ')}
+              </p>
+            )}
+          </div>
+        )}
       </Modal>
 
       {/* Edit Modal */}
@@ -399,12 +765,24 @@ export const HistoryPage: React.FC = () => {
           </>
         }
       >
-        <Textarea
-          label="Post Content"
-          rows={10}
-          value={editDraft}
-          onChange={(e) => setEditDraft(e.target.value)}
-        />
+        <div className="space-y-3">
+          <p className="text-xs text-slate-500">
+            Edits update your user draft cleanly while preserving the original AI prompt, provider,
+            and generation telemetry.
+          </p>
+          <Textarea
+            label="Post Content"
+            rows={9}
+            value={editDraft}
+            onChange={(e) => setEditDraft(e.target.value)}
+          />
+          <Input
+            label="Hashtags"
+            value={editHashtags}
+            onChange={(e) => setEditHashtags(e.target.value)}
+            placeholder="#FastAPI #PostgreSQL"
+          />
+        </div>
       </Modal>
 
       {/* Delete Confirmation Modal */}
@@ -424,8 +802,8 @@ export const HistoryPage: React.FC = () => {
         }
       >
         <p className="text-sm text-slate-600">
-          Are you sure you want to delete <strong>{deletingPost?.topic}</strong>? This action
-          cannot be undone.
+          Are you sure you want to remove <strong>{deletingPost?.topic}</strong> from your history?
+          Underlying evaluation provenance records remain safely preserved.
         </p>
       </Modal>
     </div>

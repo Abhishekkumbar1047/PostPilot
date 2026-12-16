@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Copy,
   Database,
+  Download,
   Edit3,
   Hash,
   RefreshCw,
@@ -24,6 +25,12 @@ import { finetuningService } from '../services/finetuningService';
 import { generationService } from '../services/generationService';
 import { healthService } from '../services/healthService';
 import { ragService } from '../services/ragService';
+import { userService } from '../services/userService';
+import {
+  buildSafeFilename,
+  formatPostDownloadBody,
+  triggerTextDownload,
+} from '../utils/download';
 import { ApiClientError } from '../types/api';
 import type { Stage7DatasetSummary } from '../types/dataset';
 import type { FineTunedAdapter } from '../types/finetuning';
@@ -184,13 +191,34 @@ export const GeneratorPage: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     (async () => {
-      try {
-        const res = await healthService.getHealth(controller.signal);
-        if (!controller.signal.aborted) {
-          setHealth(res);
+      const [healthResult, prefsResult] = await Promise.allSettled([
+        healthService.getHealth(controller.signal),
+        userService.getPreferences(controller.signal),
+      ]);
+      if (!controller.signal.aborted && healthResult.status === 'fulfilled') {
+        setHealth(healthResult.value);
+      }
+      if (!controller.signal.aborted && prefsResult.status === 'fulfilled') {
+        const prefs = prefsResult.value;
+        setTone(prefs.default_tone);
+        setPostFormat(prefs.default_post_format);
+        setLength(prefs.default_length);
+        setProvider(prefs.default_provider);
+        setGenerationMode(prefs.default_generation_mode);
+        setIncludeHashtags(prefs.include_hashtags);
+        setIncludeEmojis(prefs.include_emojis);
+        if (prefs.default_call_to_action) {
+          setCallToAction(prefs.default_call_to_action);
         }
-      } catch {
-        // Non-blocking telemetry check; errors surface honestly on generate
+        if (prefs.default_keywords.length > 0) {
+          setKeywordsText(prefs.default_keywords.join(', '));
+        }
+        if ((AUDIENCE_PRESETS as readonly string[]).includes(prefs.default_audience) && prefs.default_audience !== 'custom') {
+          setAudiencePreset(prefs.default_audience);
+        } else if (prefs.default_audience) {
+          setAudiencePreset('custom');
+          setCustomAudience(prefs.default_audience);
+        }
       }
       try {
         const [datasetsRes, indexesRes] = await Promise.all([
@@ -773,6 +801,38 @@ export const GeneratorPage: React.FC = () => {
                 }
               >
                 {copied ? 'Copied' : 'Copy'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!generatedPost || isGenerating}
+                onClick={() => {
+                  if (!generatedPost) return;
+                  triggerTextDownload(
+                    formatPostDownloadBody(generatedPost, 'txt'),
+                    buildSafeFilename(generatedPost.topic, 'txt'),
+                    'txt',
+                  );
+                }}
+                leftIcon={<Download className="h-3.5 w-3.5" />}
+              >
+                .txt
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!generatedPost || isGenerating}
+                onClick={() => {
+                  if (!generatedPost) return;
+                  triggerTextDownload(
+                    formatPostDownloadBody(generatedPost, 'md'),
+                    buildSafeFilename(generatedPost.topic, 'md'),
+                    'md',
+                  );
+                }}
+                leftIcon={<Download className="h-3.5 w-3.5" />}
+              >
+                .md
               </Button>
               <Button
                 variant="outline"
