@@ -38,6 +38,15 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             elapsed_ms = round((time.perf_counter() - start_time) * 1000, 2)
             response.headers["X-Request-ID"] = request_id
             response.headers["X-Process-Time-Ms"] = str(elapsed_ms)
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+            response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+            app_settings = getattr(request.app.state, "settings", None)
+            if getattr(app_settings, "APP_ENV", None) in {"production", "staging"}:
+                response.headers["Strict-Transport-Security"] = (
+                    "max-age=31536000; includeSubDomains"
+                )
             logger.info(
                 "%s %s -> %s (%.2f ms)",
                 request.method,

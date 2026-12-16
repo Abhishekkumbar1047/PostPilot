@@ -49,6 +49,10 @@ def build_async_engine(settings: Settings, database_url: str | None = None) -> A
     connect_args: dict[str, Any] = {}
     if parsed.get_driver_name() == "asyncpg":
         connect_args["timeout"] = settings.DB_CONNECT_TIMEOUT
+        if settings.DB_SSL_MODE == "require":
+            connect_args["ssl"] = "require"
+        elif settings.DB_SSL_MODE == "disable":
+            connect_args["ssl"] = False
 
     return create_async_engine(
         target_url,
