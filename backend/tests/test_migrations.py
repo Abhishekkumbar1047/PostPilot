@@ -34,6 +34,9 @@ def test_alembic_offline_postgresql_sql_generation(capsys: pytest.CaptureFixture
         "evaluation_feedback",
         "users",
         "refresh_token_sessions",
+        "datasets",
+        "dataset_records",
+        "dataset_indexes",
     ):
         assert f"CREATE TABLE {table_name}" in sql_text
 
@@ -67,6 +70,9 @@ def test_alembic_upgrade_check_and_downgrade(tmp_path: Path) -> None:
         "evaluation_feedback",
         "users",
         "refresh_token_sessions",
+        "datasets",
+        "dataset_records",
+        "dataset_indexes",
     }
     assert expected_tables.issubset(tables)
 

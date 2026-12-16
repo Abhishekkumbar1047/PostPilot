@@ -4,8 +4,10 @@ import {
   Database,
   Eye,
   FileSpreadsheet,
+  Layers,
   RefreshCw,
   Search,
+  Sparkles,
   Trash2,
   UploadCloud,
   X,
@@ -16,12 +18,14 @@ import { EmptyState, LoadingSpinner, Modal } from '../components/ui/Feedback';
 import { Badge, Input, Select } from '../components/ui/FormControls';
 import { useToast } from '../hooks/useToast';
 import { datasetsApiService } from '../services/datasetService';
+import { ragService } from '../services/ragService';
 import { ApiClientError } from '../types/api';
 import type {
   LocalFilePreview,
   Stage7DatasetRecord,
   Stage7DatasetSummary,
 } from '../types/dataset';
+import type { DatasetIndexResponse } from '../types/rag';
 import { formatDateTime } from '../utils/validation';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -153,24 +157,35 @@ export const DatasetsPage: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<Stage7DatasetSummary | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const [indexMap, setIndexMap] = useState<Record<string, DatasetIndexResponse>>({});
+  const [indexingId, setIndexingId] = useState<string | null>(null);
+
   const loadDatasets = useCallback(
     async (signal?: AbortSignal) => {
       setLoadingList(true);
       try {
-        const res = await datasetsApiService.listDatasets(
-          {
-            page,
-            page_size: pageSize,
-            sort_by: sortBy,
-            sort_order: sortBy === 'name' ? 'asc' : 'desc',
-            status: statusFilter,
-            search: search.trim() || undefined,
-          },
-          signal,
-        );
+        const [res, indexes] = await Promise.all([
+          datasetsApiService.listDatasets(
+            {
+              page,
+              page_size: pageSize,
+              sort_by: sortBy,
+              sort_order: sortBy === 'name' ? 'asc' : 'desc',
+              status: statusFilter,
+              search: search.trim() || undefined,
+            },
+            signal,
+          ),
+          ragService.listIndexes(signal).catch(() => [] as DatasetIndexResponse[]),
+        ]);
         if (!signal?.aborted) {
           setDatasets(res.items);
           setTotalDatasets(res.total);
+          const nextMap: Record<string, DatasetIndexResponse> = {};
+          for (const idx of indexes) {
+            nextMap[idx.dataset_id] = idx;
+          }
+          setIndexMap(nextMap);
           setListError(null);
         }
       } catch (err) {
@@ -346,6 +361,54 @@ export const DatasetsPage: React.FC = () => {
       showToast({ title: 'Reprocess failed', description: detail, variant: 'error' });
     } finally {
       setReprocessingId(null);
+    }
+  };
+
+  const handleBuildIndex = async (dataset: Stage7DatasetSummary) => {
+    if (indexingId) return;
+    setIndexingId(dataset.id);
+    try {
+      const idx = await ragService.buildDatasetIndex(dataset.id);
+      setIndexMap((prev) => ({ ...prev, [dataset.id]: idx }));
+      showToast({
+        title: 'Semantic index built',
+        description: `Indexed ${idx.vector_count} vectors with ${idx.embedding_model} (${idx.embedding_dimension}d).`,
+        variant: 'success',
+      });
+    } catch (err) {
+      const detail = formatErrorMessage(err, 'Semantic indexing failed.');
+      showToast({ title: 'Indexing failed', description: detail, variant: 'error' });
+      try {
+        const refreshed = await ragService.getDatasetIndexStatus(dataset.id);
+        setIndexMap((prev) => ({ ...prev, [dataset.id]: refreshed }));
+      } catch {
+        // Non-blocking refresh
+      }
+    } finally {
+      setIndexingId(null);
+    }
+  };
+
+  const handleDeleteIndex = async (dataset: Stage7DatasetSummary) => {
+    if (indexingId) return;
+    setIndexingId(dataset.id);
+    try {
+      await ragService.deleteDatasetIndex(dataset.id);
+      setIndexMap((prev) => {
+        const copy = { ...prev };
+        delete copy[dataset.id];
+        return copy;
+      });
+      showToast({
+        title: 'Semantic index removed',
+        description: `Removed FAISS index for ${dataset.name}.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      const detail = formatErrorMessage(err, 'Failed deleting semantic index.');
+      showToast({ title: 'Remove index failed', description: detail, variant: 'error' });
+    } finally {
+      setIndexingId(null);
     }
   };
 
@@ -593,56 +656,91 @@ export const DatasetsPage: React.FC = () => {
           ) : datasets.length > 0 ? (
             <div className="space-y-4">
               <div className="divide-y divide-slate-100">
-                {datasets.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-slate-900">{item.name}</p>
-                        <Badge variant={statusBadgeVariant(item.status)}>{item.status}</Badge>
-                        <Badge variant="default">{item.file_format.toUpperCase()}</Badge>
+                {datasets.map((item) => {
+                  const idx = indexMap[item.id];
+                  const isIndexed = idx?.status === 'indexed';
+                  const isIndexFailed = idx?.status === 'failed';
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-slate-900">{item.name}</p>
+                          <Badge variant={statusBadgeVariant(item.status)}>{item.status}</Badge>
+                          <Badge variant="default">{item.file_format.toUpperCase()}</Badge>
+                          {isIndexed ? (
+                            <Badge variant="success">
+                              FAISS Indexed ({idx.vector_count} vectors)
+                            </Badge>
+                          ) : isIndexFailed ? (
+                            <Badge variant="danger">Index Failed</Badge>
+                          ) : (
+                            <Badge variant="default">Not Indexed</Badge>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Total: {item.total_records} • Valid: {item.valid_records} • Accepted:{' '}
+                          {item.processed_records} • Duplicates removed: {item.duplicate_records} •
+                          Invalid: {item.invalid_records} • Uploaded {formatDateTime(item.created_at)}
+                        </p>
                       </div>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Total: {item.total_records} • Valid: {item.valid_records} • Accepted:{' '}
-                        {item.processed_records} • Duplicates removed: {item.duplicate_records} •
-                        Invalid: {item.invalid_records} • Uploaded {formatDateTime(item.created_at)}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void loadDatasetDetailsAndRecords(item.id, 1)}
-                        leftIcon={<Eye className="h-3.5 w-3.5" />}
-                      >
-                        Inspect
-                      </Button>
-                      {item.can_reprocess && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant={isIndexed ? 'outline' : 'primary'}
+                          size="sm"
+                          isLoading={indexingId === item.id}
+                          disabled={indexingId !== null || item.processed_records <= 0}
+                          onClick={() => void handleBuildIndex(item)}
+                          leftIcon={<Sparkles className="h-3.5 w-3.5" />}
+                        >
+                          {isIndexed ? 'Rebuild Index' : 'Build Index'}
+                        </Button>
+                        {isIndexed && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={indexingId !== null}
+                            onClick={() => void handleDeleteIndex(item)}
+                            leftIcon={<Layers className="h-3.5 w-3.5 text-slate-600" />}
+                          >
+                            Remove Index
+                          </Button>
+                        )}
                         <Button
                           variant="outline"
                           size="sm"
-                          isLoading={reprocessingId === item.id}
-                          disabled={reprocessingId !== null}
-                          onClick={() => void handleReprocess(item)}
-                          leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                          onClick={() => void loadDatasetDetailsAndRecords(item.id, 1)}
+                          leftIcon={<Eye className="h-3.5 w-3.5" />}
                         >
-                          Reprocess
+                          Inspect
                         </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Delete ${item.name}`}
-                        onClick={() => setDeleteTarget(item)}
-                        leftIcon={<Trash2 className="h-3.5 w-3.5 text-rose-600" />}
-                      >
-                        Delete
-                      </Button>
+                        {item.can_reprocess && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            isLoading={reprocessingId === item.id}
+                            disabled={reprocessingId !== null}
+                            onClick={() => void handleReprocess(item)}
+                            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                          >
+                            Reprocess
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Delete ${item.name}`}
+                          onClick={() => setDeleteTarget(item)}
+                          leftIcon={<Trash2 className="h-3.5 w-3.5 text-rose-600" />}
+                        >
+                          Delete
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {totalPages > 1 && (
@@ -750,6 +848,56 @@ export const DatasetsPage: React.FC = () => {
                 </div>
 
                 {/* Metadata summary */}
+                <div className="rounded-xl border border-slate-200 bg-surface-50 p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-slate-800">
+                      Stage 8 FAISS Semantic Index Status
+                    </p>
+                    {indexMap[selectedDataset.id] ? (
+                      <Badge
+                        variant={
+                          indexMap[selectedDataset.id]?.status === 'indexed'
+                            ? 'success'
+                            : indexMap[selectedDataset.id]?.status === 'failed'
+                              ? 'danger'
+                              : 'warning'
+                        }
+                      >
+                        {indexMap[selectedDataset.id]?.status}
+                      </Badge>
+                    ) : (
+                      <Badge variant="default">not_indexed</Badge>
+                    )}
+                  </div>
+                  {indexMap[selectedDataset.id] ? (
+                    <div className="mt-2 grid gap-2 sm:grid-cols-4 text-slate-600">
+                      <span>
+                        Model: <strong>{indexMap[selectedDataset.id]?.embedding_model}</strong>
+                      </span>
+                      <span>
+                        Dimension: <strong>{indexMap[selectedDataset.id]?.embedding_dimension}d</strong>
+                      </span>
+                      <span>
+                        Vectors: <strong>{indexMap[selectedDataset.id]?.vector_count}</strong> (skipped{' '}
+                        {indexMap[selectedDataset.id]?.skipped_records})
+                      </span>
+                      <span>
+                        Metric: <strong>{indexMap[selectedDataset.id]?.similarity_metric}</strong>
+                      </span>
+                      {indexMap[selectedDataset.id]?.last_error && (
+                        <p className="sm:col-span-4 text-rose-700">
+                          Last error: {indexMap[selectedDataset.id]?.last_error}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-slate-600">
+                      This dataset has not been embedded into a FAISS index yet. Click Build Index to
+                      enable RAG + Few-Shot generation over its records.
+                    </p>
+                  )}
+                </div>
+
                 <div className="grid gap-4 text-xs md:grid-cols-2">
                   <div className="rounded-xl border border-slate-200 p-3.5">
                     <p className="font-semibold text-slate-800">Columns &amp; Cleaning Summary</p>

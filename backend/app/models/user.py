@@ -11,6 +11,7 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.dataset import Dataset, DatasetRecord
+    from app.models.dataset_index import DatasetIndex
     from app.models.generation import ComparisonSession, GeneratedPost, GenerationRun
     from app.models.persona import PersonaProfile
     from app.models.refresh_token import RefreshTokenSession
@@ -55,6 +56,11 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         passive_deletes=True,
     )
     dataset_records: Mapped[list[DatasetRecord]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    dataset_indexes: Mapped[list[DatasetIndex]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,

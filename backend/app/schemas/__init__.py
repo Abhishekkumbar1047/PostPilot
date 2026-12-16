@@ -28,6 +28,14 @@ from app.schemas.health import (
     HealthResponse,
     ModelsStatusResponse,
 )
+from app.schemas.rag import (
+    DatasetIndexDeleteResponse,
+    DatasetIndexResponse,
+    RAGRetrieveRequest,
+    RAGRetrieveResponse,
+    RetrievalSummaryResponse,
+    RetrievedExampleProvenance,
+)
 
 __all__ = [
     "AuthResponse",
@@ -50,4 +58,10 @@ __all__ = [
     "DatasetRecordResponse",
     "DatasetRecordsListResponse",
     "DatasetSummaryResponse",
+    "DatasetIndexDeleteResponse",
+    "DatasetIndexResponse",
+    "RAGRetrieveRequest",
+    "RAGRetrieveResponse",
+    "RetrievalSummaryResponse",
+    "RetrievedExampleProvenance",
 ]

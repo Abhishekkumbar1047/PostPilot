@@ -7,7 +7,12 @@ import uuid
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_app_settings, get_current_active_user, get_db
+from app.api.dependencies import (
+    get_app_settings,
+    get_current_active_user,
+    get_db,
+    get_embedding_service,
+)
 from app.core.config import Settings
 from app.models.user import User
 from app.schemas.generation import (
@@ -21,6 +26,7 @@ from app.services.ai.generation_service import (
     InMemoryGenerationRateLimiter,
 )
 from app.services.ai.provider_factory import AIProviderFactory
+from app.services.rag.embedding_service import BaseEmbeddingService
 
 router = APIRouter()
 
@@ -60,6 +66,7 @@ async def generate_single_post(
     settings: Settings = Depends(get_app_settings),
     provider_factory: AIProviderFactory = Depends(get_ai_provider_factory),
     rate_limiter: InMemoryGenerationRateLimiter = Depends(get_generation_rate_limiter),
+    embedding_service: BaseEmbeddingService = Depends(get_embedding_service),
 ) -> GeneratedPostResponse:
     """Generate and persist a LinkedIn post owned by the authenticated user."""
     service = GenerationService(
@@ -67,6 +74,7 @@ async def generate_single_post(
         settings,
         provider_factory=provider_factory,
         rate_limiter=rate_limiter,
+        embedding_service=embedding_service,
     )
     return await service.generate_single(payload, current_user)
 
@@ -86,6 +94,7 @@ async def regenerate_post(
     settings: Settings = Depends(get_app_settings),
     provider_factory: AIProviderFactory = Depends(get_ai_provider_factory),
     rate_limiter: InMemoryGenerationRateLimiter = Depends(get_generation_rate_limiter),
+    embedding_service: BaseEmbeddingService = Depends(get_embedding_service),
 ) -> GeneratedPostResponse:
     """Regenerate a post belonging to the authenticated caller."""
     service = GenerationService(
@@ -93,6 +102,7 @@ async def regenerate_post(
         settings,
         provider_factory=provider_factory,
         rate_limiter=rate_limiter,
+        embedding_service=embedding_service,
     )
     return await service.regenerate(
         generation_id,

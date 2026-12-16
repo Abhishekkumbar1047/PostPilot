@@ -2,6 +2,7 @@
 
 from app.db.base import Base
 from app.models.dataset import Dataset, DatasetRecord
+from app.models.dataset_index import DatasetIndex
 from app.models.evaluation import EvaluationFeedback
 from app.models.exemplar import ExemplarPost
 from app.models.generation import (
@@ -20,6 +21,7 @@ __all__ = [
     "RefreshTokenSession",
     "Dataset",
     "DatasetRecord",
+    "DatasetIndex",
     "PersonaProfile",
     "ExemplarPost",
     "ComparisonSession",

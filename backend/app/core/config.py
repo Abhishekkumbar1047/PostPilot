@@ -99,6 +99,13 @@ class Settings(BaseSettings):
     FAISS_INDEX_PATH: str = "./ml/artifacts/faiss_index/posts.index"
     FAISS_METADATA_PATH: str = "./ml/artifacts/faiss_index/metadata.json"
     RETRIEVAL_TOP_K: int = Field(default=3, ge=1, le=20)
+    RAG_INDEX_STORAGE_DIR: str = "./backend/storage/rag_indexes"
+    RAG_EMBEDDING_DIMENSION: int = Field(default=384, ge=32, le=4096)
+    RAG_SIMILARITY_THRESHOLD: float = Field(default=0.25, ge=-1.0, le=1.0)
+    RAG_MAX_EXEMPLARS: int = Field(default=3, ge=1, le=10)
+    RAG_MAX_CONTEXT_CHARS: int = Field(default=3200, ge=400, le=12000)
+    RAG_INDEX_BATCH_SIZE: int = Field(default=64, ge=1, le=512)
+    RAG_PRELOAD_EMBEDDER: bool = False
 
     # --- Local Fine-Tuned Model (PEFT / LoRA / QLoRA) ---
     BASE_MODEL_NAME: str = "meta-llama/Llama-3.2-3B-Instruct"

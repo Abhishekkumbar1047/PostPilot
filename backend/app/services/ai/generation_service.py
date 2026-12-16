@@ -24,6 +24,7 @@ from app.schemas.generation import (
     RegeneratePostRequest,
     UpdateGeneratedPostRequest,
 )
+from app.schemas.rag import RetrievalSummaryResponse, RetrievedExampleProvenance
 from app.services.ai.base import (
     AIProviderBaseError,
     AIProviderConfigError,
@@ -35,6 +36,9 @@ from app.services.ai.base import (
 )
 from app.services.ai.prompt_builder import PromptBuilder
 from app.services.ai.provider_factory import AIProviderFactory
+from app.services.rag.embedding_service import BaseEmbeddingService
+from app.services.rag.rag_service import RAGService
+from app.services.rag.retrieval_service import RetrievalPipelineResult
 
 logger = get_logger(__name__)
 
@@ -176,6 +180,19 @@ def _to_response(post: GeneratedPost, run: GenerationRun, *, fallback_used: bool
     active_text = post.edited_content if post.edited_content is not None else post.content
     hashtags = list(post.hashtags or [])
     words = [part for part in active_text.strip().split() if part]
+    meta_raw = run.retrieval_metadata if isinstance(run.retrieval_metadata, dict) else {}
+    generation_mode = str(meta_raw.get("generation_mode") or "standard")
+    rag_enabled = bool(meta_raw.get("rag_enabled", False))
+    retrieval_summary = (
+        RetrievalSummaryResponse.model_validate(meta_raw["retrieval_summary"])
+        if isinstance(meta_raw.get("retrieval_summary"), dict)
+        else None
+    )
+    retrieved_examples = [
+        RetrievedExampleProvenance.model_validate(item)
+        for item in (meta_raw.get("retrieved_examples") or [])
+        if isinstance(item, dict)
+    ]
     return GeneratedPostResponse(
         generation_id=run.id,
         post_id=post.id,
@@ -204,6 +221,10 @@ def _to_response(post: GeneratedPost, run: GenerationRun, *, fallback_used: bool
             prompt_template_version=run.prompt_template_version,
             fallback_used=fallback_used,
             requested_provider=requested_provider,
+            generation_mode=generation_mode,
+            rag_enabled=rag_enabled,
+            retrieval_summary=retrieval_summary,
+            retrieved_examples=retrieved_examples,
         ),
     )
 
@@ -218,6 +239,7 @@ class GenerationService:
         *,
         provider_factory: AIProviderFactory | None = None,
         rate_limiter: InMemoryGenerationRateLimiter | None = None,
+        embedding_service: BaseEmbeddingService | None = None,
     ) -> None:
         self.session = session
         self.settings = settings
@@ -225,6 +247,7 @@ class GenerationService:
         self.prompt_builder = PromptBuilder(settings)
         self.provider_factory = provider_factory or AIProviderFactory(settings)
         self.rate_limiter = rate_limiter
+        self.embedding_service = embedding_service
 
     async def _invoke_with_retries(
         self,
@@ -293,6 +316,14 @@ class GenerationService:
         if self.rate_limiter is not None:
             self.rate_limiter.check_and_record(str(current_user.id))
 
+        rag_outcome: RetrievalPipelineResult | None = None
+        if payload.generation_mode == "rag_few_shot":
+            rag_outcome = await RAGService(
+                self.session,
+                self.settings,
+                embedding_service=self.embedding_service,
+            ).prepare_generation_context(payload, current_user)
+
         built = self.prompt_builder.build(
             topic=payload.topic,
             description=payload.description,
@@ -304,6 +335,7 @@ class GenerationService:
             call_to_action=payload.call_to_action,
             include_hashtags=payload.include_hashtags,
             include_emojis=payload.include_emojis,
+            rag_context=rag_outcome.context_text if rag_outcome else None,
         )
         provider_request = ProviderGenerationRequest(
             system_instruction=built.system_instruction,
@@ -331,10 +363,32 @@ class GenerationService:
             has_cta=bool(cta_final),
         )
 
+        retrieval_metadata_json = None
+        if rag_outcome is not None:
+            provenance_compact = [
+                item.model_copy(update={"content": None}).model_dump(mode="json")
+                for item in rag_outcome.examples
+            ]
+            retrieval_metadata_json = {
+                "generation_mode": "rag_few_shot",
+                "rag_enabled": True,
+                "dataset_ids": [str(ds_id) for ds_id in (payload.dataset_ids or [])],
+                "retrieval_top_k": payload.retrieval_top_k,
+                "similarity_threshold": payload.similarity_threshold,
+                "retrieval_summary": rag_outcome.summary.model_dump(mode="json"),
+                "retrieved_examples": provenance_compact,
+            }
+
+        strategy_name = (
+            f"rag_few_shot_{provider_result.provider}"
+            if rag_outcome is not None
+            else f"direct_{provider_result.provider}"
+        )
+
         run = GenerationRun(
             user_id=current_user.id,
             persona_id=None,
-            strategy=f"direct_{provider_result.provider}",
+            strategy=strategy_name,
             provider=provider_result.provider,
             model_name=provider_result.model,
             prompt_template_version=built.prompt_version,
@@ -343,6 +397,7 @@ class GenerationService:
             prompt_tokens=provider_result.prompt_tokens,
             completion_tokens=provider_result.completion_tokens,
             status="completed",
+            retrieval_metadata=retrieval_metadata_json,
         )
         try:
             await self.repo.add_run(run)
@@ -414,6 +469,17 @@ class GenerationService:
         if provider_choice is None and existing_run.provider in {"groq", "gemini"}:
             provider_choice = existing_run.provider  # type: ignore[assignment]
 
+        meta_raw = (
+            existing_run.retrieval_metadata
+            if isinstance(existing_run.retrieval_metadata, dict)
+            else {}
+        )
+        was_rag = bool(meta_raw.get("rag_enabled")) or existing_run.strategy.startswith("rag_few_shot")
+        saved_dataset_ids = [
+            uuid.UUID(str(raw_id))
+            for raw_id in (meta_raw.get("dataset_ids") or [])
+            if raw_id
+        ]
         regen_request = GeneratePostRequest(
             topic=prev.topic or "LinkedIn Post",
             description=prev.description,
@@ -426,6 +492,10 @@ class GenerationService:
             provider=provider_choice,
             include_hashtags=bool(prev.hashtags),
             include_emojis=False,
+            generation_mode="rag_few_shot" if was_rag else "standard",
+            dataset_ids=saved_dataset_ids or None,
+            retrieval_top_k=meta_raw.get("retrieval_top_k"),
+            similarity_threshold=meta_raw.get("similarity_threshold"),
         )
         return await self.generate_single(regen_request, current_user)
 

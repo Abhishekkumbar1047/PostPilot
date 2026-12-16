@@ -23,6 +23,7 @@ from app.core.logging import get_logger
 from app.models.dataset import Dataset, DatasetRecord
 from app.models.user import User
 from app.repositories.dataset_repository import DatasetRepository
+from app.repositories.rag_repository import DatasetIndexRepository
 from app.schemas.dataset import (
     DatasetDeleteResponse,
     DatasetListResponse,
@@ -43,6 +44,7 @@ from app.services.datasets.deduplication import deduplicate_records
 from app.services.datasets.json_processor import parse_json_bytes
 from app.services.datasets.metadata import generate_dataset_metadata
 from app.services.datasets.normalization import normalize_record
+from app.services.rag.vector_store import delete_dataset_index_artifacts
 
 logger = get_logger(__name__)
 
@@ -476,6 +478,11 @@ class DatasetService:
                 orm_records,
                 batch_size=self.settings.DATASET_BATCH_SIZE,
             )
+            existing_index = await DatasetIndexRepository(self.session).get_by_dataset_id(
+                dataset.id
+            )
+            if existing_index is not None:
+                await self.session.delete(existing_index)
             await self.session.commit()
             await self.session.refresh(dataset)
         except Exception as exc:
@@ -486,6 +493,9 @@ class DatasetService:
                 error_code="DATASET_PERSISTENCE_ERROR",
             ) from exc
 
+        delete_dataset_index_artifacts(
+            self.settings, user_id=current_user.id, dataset_id=dataset.id
+        )
         return _to_summary_response(dataset)
 
     async def delete_dataset(
@@ -505,6 +515,9 @@ class DatasetService:
                 error_code="DATASET_DELETE_ERROR",
             ) from exc
 
+        delete_dataset_index_artifacts(
+            self.settings, user_id=current_user.id, dataset_id=dataset_id
+        )
         if storage_filename:
             try:
                 storage_path = self._safe_storage_path(storage_filename)

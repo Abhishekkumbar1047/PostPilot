@@ -21,6 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, CreatedAtMixin, JSONBCompat, TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
+    from app.models.dataset_index import DatasetIndex
     from app.models.user import User
 
 
@@ -55,6 +56,12 @@ class Dataset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     user: Mapped[User] = relationship(back_populates="datasets")
     records: Mapped[list[DatasetRecord]] = relationship(
         back_populates="dataset",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    rag_index: Mapped[DatasetIndex | None] = relationship(
+        back_populates="dataset",
+        uselist=False,
         cascade="all, delete-orphan",
         passive_deletes=True,
     )

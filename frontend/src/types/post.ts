@@ -1,3 +1,5 @@
+import type { RetrievalSummary, RetrievedExampleProvenance } from './rag';
+
 export type PostFormat =
   | 'standard'
   | 'storytelling'
@@ -23,6 +25,7 @@ export type WritingTone =
 export type ContentLength = 'short' | 'medium' | 'long';
 export type AIProviderName = 'groq' | 'gemini';
 export type AIProviderSelection = 'auto' | AIProviderName;
+export type GenerationMode = 'standard' | 'rag_few_shot';
 
 export interface Stage6GenerateRequest {
   topic: string;
@@ -36,6 +39,10 @@ export interface Stage6GenerateRequest {
   provider?: AIProviderName;
   include_hashtags: boolean;
   include_emojis: boolean;
+  generation_mode?: GenerationMode;
+  dataset_ids?: string[];
+  retrieval_top_k?: number;
+  similarity_threshold?: number;
 }
 
 export interface Stage6UpdatePostRequest {
@@ -51,6 +58,10 @@ export interface Stage6GenerationMetadata {
   prompt_template_version: string;
   fallback_used: boolean;
   requested_provider?: string | null;
+  generation_mode?: GenerationMode | string;
+  rag_enabled?: boolean;
+  retrieval_summary?: RetrievalSummary | null;
+  retrieved_examples?: RetrievedExampleProvenance[];
 }
 
 export interface Stage6GeneratedPost {

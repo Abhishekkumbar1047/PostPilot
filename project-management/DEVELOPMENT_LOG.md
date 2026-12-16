@@ -144,3 +144,23 @@
 - **Verification:** Backend `pytest -v` passed (`50` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` warnings), `vitest` (`5` files, `25` tests passed), and `vite build` succeeded cleanly.
 - **Remaining Limitations:**
   - Live PostgreSQL migration execution remains pending (verified via isolated SQLite + offline PostgreSQL DDL); semantic deduplication/FAISS belongs to Stage 8.
+
+---
+
+## [2026-12-16] Stage 8 — RAG & Few-Shot Learning (Sentence Transformers + CPU FAISS Retrieval)
+- **Role:** RAG & Backend/Full-Stack Engineer
+- **Branch:** `feature/rag-few-shot` (fast-forwarded from ancestor `2c33b48` to `main` `b06e190`)
+- **Actions Taken:**
+  - Installed CPU-only `faiss-cpu==1.16.1`, `sentence-transformers==6.3.0`, `torch==2.15.0+cpu`, and `numpy==2.5.5` into `backend/.venv`, recorded bounds in `backend/requirements.txt`, and added Stage 8 settings in `backend/app/core/config.py` and `.env.example`.
+  - Implemented `DatasetIndex` ORM model (`dataset_indexes`), `GenerationRun.retrieval_metadata`, and Alembic migration `0005_stage8_rag_few_shot.py`.
+  - Built `backend/app/services/rag/` (`embedding_service`, `vector_store`, `index_manager`, `relevance_filter`, `few_shot_selector`, `context_builder`, `retrieval_service`, `rag_service`), `DatasetIndexRepository`, `schemas/rag.py`, and `/api/v1/rag/*` endpoints with atomic FAISS disk persistence, cosine similarity (`IndexFlatIP` on L2-normalized vectors), strict per-user dataset isolation, and prompt-injection neutralization.
+  - Integrated Stage 8 RAG into `PromptBuilder`, `GenerationService` (strict no-silent-fallback error behavior, retrieval provenance saving, regenerate RAG replay), and `DatasetService` (reprocess/delete FAISS artifact cleanup).
+  - Wired `DatasetsPage.tsx` (`Build`/`Rebuild`/`Remove Index` + index diagnostics) and `GeneratorPage.tsx` (`Standard AI` vs `RAG + Few-Shot` mode, indexed dataset multi-select, `Top-K`/cosine threshold controls, retrieval preview, and reference examples drawer) via `ragService.ts`.
+  - Added automated suites (`backend/tests/test_stage8_rag.py`, `frontend/src/test/rag.test.tsx`) and updated all documentation (`API_DOCUMENTATION.md`, `DATABASE_SCHEMA.md`, `SETUP_GUIDE.md`, `USER_GUIDE.md`, `project-management/*`).
+- **Fixes Applied During Testing:**
+  - Fixed `RAG_EMBEDDING_DIMENSION` test fixture bound (`16` -> `32`) and replaced `AIProviderFactory.providers` dict mutation in `test_stage8_rag.py` with a clean `AIProviderFactory` test subclass overriding `get_provider`.
+  - Fixed `MissingGreenlet` in `DatasetService.reprocess_dataset` by querying `DatasetIndexRepository(self.session).get_by_dataset_id(...)` instead of touching unloaded async relationship `dataset.rag_index`.
+  - Fixed async `/auth/me` hydration timing before clicking `"RAG + Few-Shot"` in `frontend/src/test/rag.test.tsx` (`waitFor`).
+- **Verification:** Backend `pytest -v` passed (`54` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` warnings), `vitest` (`6` files, `27` tests passed), and `vite build` succeeded cleanly.
+- **Remaining Limitations:**
+  - Automated RAG tests mocked HuggingFace weight loading & LLM provider API calls; live PostgreSQL migration execution and Stages 9–11 remain pending.
