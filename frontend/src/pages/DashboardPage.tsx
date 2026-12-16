@@ -18,6 +18,7 @@ import { Badge } from '../components/ui/FormControls';
 import { useAuth } from '../hooks/useAuth';
 import { healthService } from '../services/healthService';
 import { postsService } from '../services/stageServices';
+import { ApiClientError } from '../types/api';
 import type { HealthResponse, ModelsStatusResponse } from '../types/health';
 import type { GeneratedPostRecord } from '../types/post';
 import { formatDateTime } from '../utils/validation';
@@ -41,26 +42,41 @@ export const DashboardPage: React.FC = () => {
           healthService.getHealth(controller.signal),
           healthService.getModelsStatus(controller.signal),
         ]);
-        setHealth(healthRes);
-        setModelsStatus(modelsRes);
-        setHealthError(null);
-      } catch {
-        setHealthError('Backend health telemetry is currently unreachable.');
+        if (!controller.signal.aborted) {
+          setHealth(healthRes);
+          setModelsStatus(modelsRes);
+          setHealthError(null);
+        }
+      } catch (err) {
+        if (err instanceof ApiClientError && err.isAborted) return;
+        setHealthError(
+          err instanceof ApiClientError
+            ? err.detail
+            : 'Backend health telemetry is currently unreachable.',
+        );
       }
 
       try {
-        const postsRes = await postsService.listPosts({ page: 1, page_size: 5 });
-        setRecentPosts(postsRes.items);
-        setTotalPosts(postsRes.total);
-        setPostsUnavailableReason(null);
-      } catch {
+        const postsRes = await postsService.listPosts(
+          { page: 1, page_size: 5 },
+          controller.signal,
+        );
+        if (!controller.signal.aborted) {
+          setRecentPosts(postsRes.items);
+          setTotalPosts(postsRes.total);
+          setPostsUnavailableReason(null);
+        }
+      } catch (err) {
+        if (err instanceof ApiClientError && err.isAborted) return;
         setRecentPosts([]);
         setTotalPosts(null);
         setPostsUnavailableReason(
           'Post history and generation telemetry APIs will appear here once Stages 5–6 are implemented.',
         );
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     })();
 

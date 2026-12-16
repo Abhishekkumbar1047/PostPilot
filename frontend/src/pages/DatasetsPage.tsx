@@ -100,28 +100,38 @@ export const DatasetsPage: React.FC = () => {
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [isUploading, setIsUploading] = useState(false);
 
-  const loadDatasets = useCallback(async () => {
-    setLoadingList(true);
-    try {
-      const res = await datasetService.listDatasets(search.trim() || undefined);
-      setDatasets(res.items);
-      setTotalDatasets(res.total);
-      setUnavailableReason(null);
-    } catch (err) {
-      setDatasets([]);
-      setTotalDatasets(0);
-      setUnavailableReason(
-        err instanceof ApiClientError && err.status !== 404 && err.status !== 0
-          ? err.detail
-          : 'Dataset & Exemplar API (/api/v1/exemplars) is scheduled for Stage 7.',
-      );
-    } finally {
-      setLoadingList(false);
-    }
-  }, [search]);
+  const loadDatasets = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoadingList(true);
+      try {
+        const res = await datasetService.listDatasets(search.trim() || undefined, signal);
+        if (!signal?.aborted) {
+          setDatasets(res.items);
+          setTotalDatasets(res.total);
+          setUnavailableReason(null);
+        }
+      } catch (err) {
+        if (err instanceof ApiClientError && err.isAborted) return;
+        setDatasets([]);
+        setTotalDatasets(0);
+        setUnavailableReason(
+          err instanceof ApiClientError && err.status !== 404 && err.status !== 0
+            ? err.detail
+            : 'Dataset & Exemplar API (/api/v1/exemplars) is scheduled for Stage 7.',
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setLoadingList(false);
+        }
+      }
+    },
+    [search],
+  );
 
   useEffect(() => {
-    void loadDatasets();
+    const controller = new AbortController();
+    void loadDatasets(controller.signal);
+    return () => controller.abort();
   }, [loadDatasets]);
 
   const inspectSelectedFile = async (file: File) => {

@@ -94,3 +94,18 @@
 - **Remaining Limitations:**
   - Live Chrome visual verification skipped because Chrome remote debugging (`DevToolsActivePort`) is unavailable on this workstation.
   - Live production deployment deferred until a hosting provider and production backend URL are selected.
+
+---
+
+## [2026-12-16] Stage 5 — Complete Frontend and Backend Integration
+- **Role:** Full-Stack Integration & Verification Engineer
+- **Branch:** `feature/frontend-backend-integration` (from `main` `5e8e81f`)
+- **Actions Taken:**
+  - Audited Stage 1–3 backend routers/schemas/exception envelopes (`health.py`, `auth.py`, `exceptions.py`, `auth_service.py`, `dependencies.py`, `config.py`) against Stage 4 frontend services (`apiClient.ts`, `authService.ts`, `healthService.ts`, `stageServices.ts`, `useAuth.tsx`, and all 10 pages).
+  - Added timeout handling (`VITE_API_TIMEOUT_MS`), caller `AbortSignal` cleanup, `extractFieldErrors` for FastAPI `422 VALIDATION_ERROR` envelopes, single-flight `/auth/refresh` error classification (`SESSION_EXPIRED` vs. `NETWORK_ERROR`), `inFlightMeRef` deduplication in `AuthProvider`, duplicate-submit guards and field error binding in `RegisterPage`/`LoginPage`, `ProfilePage` user state sync, and clear browser-only storage distinction on `SettingsPage`.
+  - Added Stage 5 integration tests in `frontend/src/test/apiClient.test.ts`, `frontend/src/test/pages.test.tsx`, and `backend/tests/test_stage5_integration.py` (with zero modifications to Stage 1–3 backend runtime code).
+  - Updated `docs/API_DOCUMENTATION.md` (documented live vs. pending endpoints, `VALIDATION_ERROR`, `TOKEN_REVOKED`, `TOKEN_REUSE_DETECTED`, CORS, and env contract), `docs/SETUP_GUIDE.md`, `docs/USER_GUIDE.md`, and `project-management/` files.
+- **Verification:** `typecheck` passed (`0` errors), `eslint` passed (`0` errors, `2` Fast Refresh warnings), `vitest` passed (`3` files, `21` tests), `vite build` succeeded cleanly, backend `pytest -v` passed (`38` passed, `0` failed, `0` skipped).
+- **Remaining Limitations:**
+  - Stage 6–10 backend APIs remain intentionally unimplemented and isolated behind `stageServices.ts` boundaries.
+  - Live production hosting deployment, live PostgreSQL runtime verification, and browser visual automation remain out of scope for Stage 5.

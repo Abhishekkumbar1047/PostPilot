@@ -23,13 +23,16 @@ export const generateService = {
 };
 
 export const postsService = {
-  listPosts(params?: {
-    search?: string;
-    post_type?: string;
-    favorite_only?: boolean;
-    page?: number;
-    page_size?: number;
-  }): Promise<PaginatedPostsResponse> {
+  listPosts(
+    params?: {
+      search?: string;
+      post_type?: string;
+      favorite_only?: boolean;
+      page?: number;
+      page_size?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<PaginatedPostsResponse> {
     const query = new URLSearchParams();
     if (params?.search) query.set('search', params.search);
     if (params?.post_type && params.post_type !== 'all') query.set('post_type', params.post_type);
@@ -40,6 +43,7 @@ export const postsService = {
     return apiRequest<PaginatedPostsResponse>(`/posts${qs ? `?${qs}` : ''}`, {
       method: 'GET',
       auth: true,
+      signal,
     });
   },
 
@@ -63,11 +67,12 @@ export const postsService = {
 };
 
 export const datasetService = {
-  listDatasets(search?: string): Promise<DatasetListResponse> {
+  listDatasets(search?: string, signal?: AbortSignal): Promise<DatasetListResponse> {
     const qs = search ? `?search=${encodeURIComponent(search)}` : '';
     return apiRequest<DatasetListResponse>(`/exemplars${qs}`, {
       method: 'GET',
       auth: true,
+      signal,
     });
   },
 
@@ -83,10 +88,11 @@ export const datasetService = {
 };
 
 export const evaluationService = {
-  getSummary(): Promise<EvaluationSummaryResponse> {
+  getSummary(signal?: AbortSignal): Promise<EvaluationSummaryResponse> {
     return apiRequest<EvaluationSummaryResponse>('/evaluations/summary', {
       method: 'GET',
       auth: true,
+      signal,
     });
   },
 };

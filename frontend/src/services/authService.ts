@@ -41,10 +41,11 @@ export const authService = {
     });
   },
 
-  getCurrentUser(): Promise<UserResponse> {
+  getCurrentUser(signal?: AbortSignal): Promise<UserResponse> {
     return apiRequest<UserResponse>('/auth/me', {
       method: 'GET',
       auth: true,
+      signal,
     });
   },
 };

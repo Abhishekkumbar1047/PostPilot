@@ -47,5 +47,5 @@
   - Build Persona CRUD UI and wire Post Studio controls (`GeneratorPage.tsx`) to backend Stage 5–6 endpoints.
 - [ ] **Phase 17: Frontend Side-by-Side Comparison Workspace, Evaluation Dashboard & Post History** *(History & Evaluation UIs scaffolded in Stage 4 with honest empty states; Compare View & Stage 5–10 API integration pending)*
   - Build Compare View (side-by-side RAG vs. Local LoRA, retrieved exemplar inspector, 1–5 star ratings & winner vote) and wire Evaluation Dashboard charts (`EvaluationPage.tsx`) and Post History library (`HistoryPage.tsx`) to backend APIs.
-- [ ] **Phase 18: End-to-End Integration Testing & Final Verification**
+- [ ] **Phase 18: End-to-End Integration Testing & Final Verification** *(Stage 5 auth/health/CORS contract integration verified via Vitest 21 passed + Pytest 38 passed; full AI/DB E2E pending Stages 6–10)*
   - Run full backend pytest suite, frontend production build & UI verification, API-to-DB integration checks, and final documentation audit.
