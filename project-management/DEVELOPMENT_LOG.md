@@ -218,3 +218,19 @@
 - **Verification:** Backend `pytest -v` passed (`64` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` pre-existing warnings), `vitest` (`9` files, `32` tests passed), and `vite build` succeeded cleanly.
 - **Remaining Limitations:**
   - Live PostgreSQL migration execution, browser visual testing, auth rate limiting, and live deployment remain deferred to Stage 12.
+
+---
+
+## [2026-12-16] Stage 12 — Final Verification, Security Hardening & Deployment Readiness
+- **Role:** DevOps, Security & Full-Stack Release Engineer
+- **Branch:** `feature/final-verification-deployment-readiness` (branched cleanly from verified `main` `43f02c7`)
+- **Actions Taken:**
+  - Implemented `SlidingWindowRateLimiter` and `extract_client_ip` (`backend/app/core/rate_limit.py`), `RateLimitError` (`backend/app/core/exceptions.py`), and `AUTH_*` / `DB_SSL_MODE` configuration settings (`backend/app/core/config.py`, `.env.example`), applying IP sliding-window rate limits to `/api/v1/auth/{register,login,refresh}` (`endpoints/auth.py`).
+  - Hardened transport/API surface with response security headers + conditional `HSTS` (`core/middleware.py`, `frontend/vercel.json`), tightened explicit CORS rules (`app/main.py`), `DB_SSL_MODE` `asyncpg` TLS propagation (`db/session.py`), and liveness/readiness endpoints (`GET /api/v1/health/live`, `GET /api/v1/health/ready`).
+  - Configured Vite `manualChunks` (`vendor-react`, `vendor-charts`, `vendor-icons`) in `frontend/vite.config.ts` to eliminate chunk size warnings.
+  - Added `backend/tests/test_stage12_hardening.py` and authored `docs/{SECURITY_AUDIT,ENVIRONMENT_VARIABLES,PRODUCTION_DEPLOYMENT_GUIDE,OPERATIONS_GUIDE,FINAL_TEST_REPORT}.md` plus full updates to `README.md`, `docs/{API_DOCUMENTATION,DATABASE_SCHEMA,SETUP_GUIDE,USER_GUIDE}.md`, and `project-management/*`.
+- **Fixes Applied During Testing:**
+  - Replaced experimental `React.lazy` route splitting with Vite `manualChunks` configuration so both production bundle sizes (`index` `185.93 kB`) and all 9 Vitest suites complete fast without dynamic import timeouts.
+- **Verification:** Backend `pytest -v` passed (`68` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` pre-existing warnings), `vitest` (`9` files, `32` tests passed), and `vite build` (`0` chunk warnings) succeeded cleanly.
+- **Remaining Limitations:**
+  - Live cloud hosting deployment, live PostgreSQL `alembic upgrade head`, live external LLM/GPU execution, browser visual QA, and CI `bandit`/`pip-audit` scans remain outside local offline execution and are documented for operator cutover.

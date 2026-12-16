@@ -221,3 +221,10 @@ Deployment preparation:
 - **Full Regression Commands:**
   - Backend: `backend\.venv\Scripts\python.exe -m pytest -v` (isolated SQLite DBs + mocked AI providers, zero Docker or GPU required)
   - Frontend: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` in `frontend/` (mocked API flows).
+
+---
+
+## 9. Stage 12 Production Configuration & Documentation Reference
+
+- **Hardening Settings (`.env.example`):** Configure `DB_SSL_MODE=require`, `AUTH_RATE_LIMIT_ENABLED=true`, `AUTH_TRUST_PROXY_HEADERS` (behind reverse proxies only), strong `SECRET_KEY`, and explicit `FRONTEND_URL`/`CORS_ORIGINS` before production boot. See [docs/ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md) and [docs/PRODUCTION_DEPLOYMENT_GUIDE.md](PRODUCTION_DEPLOYMENT_GUIDE.md).
+- **Bundle Optimization:** `frontend/vite.config.ts` separates `vendor-react`, `vendor-charts`, and `vendor-icons` chunks for clean static delivery alongside security headers in `frontend/vercel.json`.

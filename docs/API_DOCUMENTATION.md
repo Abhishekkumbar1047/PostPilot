@@ -339,3 +339,12 @@ All Stage 11 endpoints require Bearer JWT authentication, enforce strict user ow
 - **`GET /api/v1/users/me/preferences`** & **`PATCH /api/v1/users/me/preferences`** (`200 OK`): Load and persist validated AI generation defaults in `users.preferences_json` (`extra="forbid"` rejects invalid providers, modes, or secret fields).
 - **`GET /api/v1/dashboard/summary`** (`200 OK`): Returns SQL-aggregated user-scoped counts (`total_posts`, `posts_this_week`, `posts_this_month`, `total_favorites`, `most_used_tone`, `most_used_format`, `mode_breakdown`, `provider_breakdown`, `datasets_count`, `evaluation_runs_count`, and up to 5 recent non-deleted posts).
 - **`GET /api/v1/dashboard/activity`** (`200 OK`): Returns newest `limit` (`1..50`) `UserActivity` events owned by `current_user` with sanitized non-sensitive display metadata.
+
+---
+
+## 14. Stage 12 Security Hardening & Operational Probes
+
+- **`GET /api/v1/health/live`** (`200 OK`): Process liveness probe returning `{"status": "alive", "app_name": "...", "environment": "..."}` without querying the database.
+- **`GET /api/v1/health/ready`** (`200 OK` / `503 Service Unavailable`): Readiness probe running a live `SELECT 1` check with latency measurement (`status: "ready"` when connected, `503` `status: "not_ready"` when database is unreachable).
+- **Auth Rate Limiting (`429 RATE_LIMIT_EXCEEDED`):** `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, and `POST /api/v1/auth/refresh` enforce configurable per-IP 60-second sliding-window budgets (`AUTH_REGISTER_MAX_ATTEMPTS_PER_MINUTE`, `AUTH_LOGIN_MAX_ATTEMPTS_PER_MINUTE`, `AUTH_REFRESH_MAX_ATTEMPTS_PER_MINUTE`) and return `Retry-After` headers when exceeded.
+- **Security Headers:** All API responses emit `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Strict-Transport-Security` in `production`/`staging`.

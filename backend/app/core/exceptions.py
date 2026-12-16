@@ -71,6 +71,23 @@ class ConflictError(AppException):
         super().__init__(detail=detail, error_code=error_code, status_code=status.HTTP_409_CONFLICT)
 
 
+class RateLimitError(AppException):
+    """Raised when a caller exceeds configured rate limits."""
+
+    def __init__(
+        self,
+        detail: str = "Too many requests. Please slow down and try again shortly.",
+        error_code: str = "RATE_LIMIT_EXCEEDED",
+        retry_after: int = 60,
+    ) -> None:
+        super().__init__(
+            detail=detail,
+            error_code=error_code,
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(max(1, retry_after))},
+        )
+
+
 class ExternalServiceError(AppException):
     """Raised when an upstream LLM provider fails."""
 
