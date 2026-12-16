@@ -9,6 +9,13 @@ from app.schemas.auth import (
     UserRegisterRequest,
     UserResponse,
 )
+from app.schemas.dataset import (
+    DatasetDeleteResponse,
+    DatasetListResponse,
+    DatasetRecordResponse,
+    DatasetRecordsListResponse,
+    DatasetSummaryResponse,
+)
 from app.schemas.generation import (
     GeneratePostRequest,
     GeneratedPostResponse,
@@ -38,4 +45,9 @@ __all__ = [
     "GenerationMetadataResponse",
     "RegeneratePostRequest",
     "UpdateGeneratedPostRequest",
+    "DatasetDeleteResponse",
+    "DatasetListResponse",
+    "DatasetRecordResponse",
+    "DatasetRecordsListResponse",
+    "DatasetSummaryResponse",
 ]

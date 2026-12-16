@@ -127,3 +127,20 @@
 - **Verification:** Backend `pytest -v` passed (`44` passed, `0` failed, `0` skipped with mocked SDKs); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` warnings), `vitest` (`4` files, `23` tests passed), and `vite build` succeeded cleanly.
 - **Remaining Limitations:**
   - Live paid Groq/Gemini API requests were not executed during automated tests (requires real backend keys); Stages 7–11 and live PostgreSQL runtime remain pending.
+
+---
+
+## [2026-12-16] Stage 7 — CSV & JSON Dataset Processing Pipeline
+- **Role:** Full-Stack Data Pipeline & Backend Engineer
+- **Branch:** `feature/dataset-processing` (fast-forwarded from ancestor `2c33b48` to `main` `83ff19c`)
+- **Actions Taken:**
+  - Installed `python-multipart==0.0.34` inside `backend/.venv` and added Stage 7 config bounds (`DATASET_MAX_UPLOAD_BYTES`, `DATASET_MAX_RECORDS`, `DATASET_BATCH_SIZE`, `DATASET_STORAGE_DIR`, `DATASET_DUPLICATE_STRATEGY`) to `backend/app/core/config.py`, `.env.example`, and `.gitignore`.
+  - Implemented `Dataset` and `DatasetRecord` ORM models + Alembic `0004_stage7_datasets.py`, modular `backend/app/services/datasets/` (`csv_processor`, `json_processor`, `cleaning`, `normalization`, `deduplication`, `metadata`, `dataset_service`), `DatasetRepository`, `schemas/dataset.py`, and `/api/v1/datasets/*` endpoints.
+  - Wired `frontend/src/pages/DatasetsPage.tsx` via `frontend/src/services/datasetService.ts` and `frontend/src/types/dataset.ts` to upload, list, search/filter/sort, inspect processing summaries and normalized records, reprocess, and delete user-owned datasets cleanly.
+  - Added automated test suites (`backend/tests/test_stage7_datasets.py`, `frontend/src/test/datasets.test.tsx`) and updated `docs/API_DOCUMENTATION.md`, `docs/SETUP_GUIDE.md`, `docs/USER_GUIDE.md`, and `project-management/*`.
+- **Fixes Applied During Testing:**
+  - Updated `normalize_hashtags` in `normalization.py` to validate `_HASHTAG_TOKEN_RE` before punctuation stripping so malformed hashtag tokens are cleanly dropped with warnings rather than mutated into synthetic tags.
+  - Removed a stray unawaited coroutine call in `test_stage7_datasets.py`.
+- **Verification:** Backend `pytest -v` passed (`50` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` warnings), `vitest` (`5` files, `25` tests passed), and `vite build` succeeded cleanly.
+- **Remaining Limitations:**
+  - Live PostgreSQL migration execution remains pending (verified via isolated SQLite + offline PostgreSQL DDL); semantic deduplication/FAISS belongs to Stage 8.

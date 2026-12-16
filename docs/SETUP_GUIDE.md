@@ -130,6 +130,20 @@ Deployment preparation:
   - `AI_REQUEST_TIMEOUT_SECONDS=30`, `AI_MAX_RETRIES=2`, `AI_GENERATION_MAX_CALLS_PER_MINUTE=20`
 - Alembic schema revision `0003_stage6_generation_support` adds `user_id` ownership and Stage 6 generation metadata columns onto `generation_runs` and `generated_posts` (run `alembic upgrade head` against PostgreSQL before serving live requests). Real post generation requires valid non-placeholder Groq or Gemini API keys.
 
+### Stage 7 Dataset Processing Configuration (Backend)
+
+- Supported upload formats: `.csv` (UTF-8 / BOM) and `.json` (top-level array or object with `records`, `posts`, `data`, `items`, or `dataset`).
+- Configurable backend limits & storage settings (`.env` / `backend/app/core/config.py`):
+  - `DATASET_MAX_UPLOAD_BYTES=10485760` (10 MB default)
+  - `DATASET_MAX_RECORDS=5000`
+  - `DATASET_BATCH_SIZE=100`
+  - `DATASET_STORAGE_DIR=./backend/storage/datasets` (private local storage for safe reprocessing, gitignored via `backend/storage/` and `storage/`)
+  - `DATASET_DUPLICATE_STRATEGY=keep_first` (`keep_first` or `error`)
+- Alembic schema revision `0004_stage7_datasets` adds `datasets` and `dataset_records` tables (isolated SQLite tests & offline PostgreSQL DDL verified; run `alembic upgrade head` against PostgreSQL before live use).
+- Supported column aliases include `content`/`post_content`/`text`/`post`/`body`/`caption`, `title`/`headline`, `hashtags`/`tags`, `topic`/`topic_category`, `tone`/`writing_tone`, `audience`/`target_audience`, `engagement`, `likes`, `comments`, `shares`, `created_at`/`published_at`.
+- Privacy notice: Users are responsible for holding valid rights to any uploaded datasets; uploaded records stay isolated per authenticated account and are not sent to external AI providers in Stage 7.
+- Known Stage 7 limitations: Processing executes synchronously in bounded batches within upload size/record limits; distributed background workers, semantic/FAISS duplicate checks (Stage 8), and PostgreSQL live runtime migration execution remain pending.
+
 ---
 
 ## 6. ML Pipeline Setup (Datasets, FAISS, LoRA)
