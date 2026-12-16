@@ -73,3 +73,24 @@
 - **Remaining Limitations:**
   - Authentication rate limiting on `/auth/login`, `/auth/register`, and `/auth/refresh` is still required before public deployment.
   - Live PostgreSQL migration/runtime verification remains pending (no live PostgreSQL/Docker service running locally).
+
+---
+
+## [2026-12-16] Stage 4 — Complete Frontend Development, Verification & Deployment Prep
+- **Role:** Senior React Architect, UI/UX Designer & Frontend Test Engineer
+- **Branch:** `feature/frontend-development` (from `main` `cf12cc8`; legacy `feature/frontend` left untouched)
+- **Actions Taken:**
+  - Inspected Stage 1–3 backend schemas (`backend/app/schemas/auth.py`, `health.py`) and API contracts (`docs/API_DOCUMENTATION.md`) before coding.
+  - Bootstrapped Vite + React 18 + TypeScript + Tailwind CSS + React Router v6 + Recharts + Vitest + React Testing Library in `frontend/`, with `vercel.json` SPA rewrites/security headers and `frontend/.env.example`.
+  - Built centralized refresh-aware `apiClient.ts`, Stage 1–3 `authService`/`healthService`, typed Stage 5–10 placeholder clients (`stageServices.ts`), reusable UI components (`Button`, `Card`, `FormControls`, `Feedback`, `ErrorBoundary`), responsive `PublicChrome` and `DashboardLayout` shells, and all 10 pages + 404 route.
+  - Implemented Vitest + React Testing Library tests across validation rules, token storage/refresh handling, auth flows, route protection, honest empty/unavailable states, clipboard copy, modal interactions, and client-side CSV/JSON preview.
+  - Updated `docs/SETUP_GUIDE.md` and `project-management/` logs.
+- **Fixes Applied During Testing:**
+  - Added `"vite/client"` to `frontend/tsconfig.app.json` and created `frontend/src/vite-env.d.ts` to resolve `ImportMeta.env` typing.
+  - Added `FileReader` fallback in `DatasetsPage.tsx` (`readFileText`) for environments without `File.prototype.text`.
+  - Updated `AuthProvider` (`useAuth.tsx`) initial `isLoading` state to avoid unauthenticated mount flicker and async `act(...)` warnings, and changed `backdrop-blur-xs` -> `backdrop-blur-sm` in `Feedback.tsx`.
+  - Refined ambiguous label/heading/modal selectors and `userEvent` clipboard spy order in `pages.test.tsx`.
+- **Verification:** `typecheck` passed (`0` errors), `eslint` passed (`0` errors, `2` Fast Refresh warnings), `vitest` passed (`3` files, `16` tests), `vite build` succeeded cleanly.
+- **Remaining Limitations:**
+  - Live Chrome visual verification skipped because Chrome remote debugging (`DevToolsActivePort`) is unavailable on this workstation.
+  - Live production deployment deferred until a hosting provider and production backend URL are selected.

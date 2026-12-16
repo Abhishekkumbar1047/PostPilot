@@ -155,3 +155,26 @@
 - **Remaining Limitations:**
   - Authentication rate limiting on `/auth/login`, `/auth/register`, and `/auth/refresh` is still required before public deployment.
   - Live PostgreSQL migration/runtime verification remains pending (PostgreSQL/Docker not running locally).
+
+---
+
+## Stage 4: Complete Frontend Development (`feature/frontend-development`)
+- **Status:** Completed and verified locally; deployment config prepared (live deployment deferred)
+- **Summary of Changes:**
+  - Initialized React 18 + Vite 5 + TypeScript + Tailwind CSS v3 + React Router v6 + Recharts + Lucide React toolchain (`frontend/package.json`, `vite.config.ts`, `tsconfig.*.json`, `tailwind.config.js`, `postcss.config.js`, `eslint.config.js`, `index.html`, `public/favicon.svg`, `.env.example`, `vercel.json`).
+  - Built centralized design system (`src/styles/index.css`, `src/assets/PostPilotLogo.tsx`), reusable UI primitives (`Button`, `Card`, `FormControls`, `Feedback`, `ErrorBoundary`), responsive `PublicChrome` and `DashboardLayout` shells, and `AuthProvider`/`ToastProvider`/`useClipboard` hooks.
+  - Built Stage 1–3 integrated API client (`src/services/apiClient.ts`) with automatic refresh-token rotation and retry on `401`, typed `authService`, `healthService`, and Stage 5–10 placeholder contracts (`stageServices.ts`) with honest unavailable/empty states (zero fabricated metrics or posts).
+  - Implemented all 10 required pages + 404 route (`LandingPage`, `RegisterPage`, `LoginPage`, `DashboardPage`, `GeneratorPage`, `HistoryPage`, `ProfilePage`, `SettingsPage`, `DatasetsPage`, `EvaluationPage`, `NotFoundPage`) with protected/public route guards and Vitest + React Testing Library coverage.
+- **Files Created/Updated:**
+  - `frontend/` (toolchain config, `vercel.json`, `.env.example`, `src/` application & test suite)
+  - `docs/SETUP_GUIDE.md`
+  - `project-management/CURRENT_TASK.md`, `project-management/TASK_COMPLETED.md`, `project-management/TASK_REMAINING.md`, `project-management/DEVELOPMENT_LOG.md`
+- **Verification Performed:**
+  - `npm run typecheck` (`tsc -b --noEmit`): 0 errors.
+  - `npm run lint` (`eslint .`): 0 errors (2 `react-refresh/only-export-components` warnings in `useAuth.tsx` and `useToast.tsx`).
+  - `npm test` (`vitest run`): 3 test files passed, 16 passed, 0 failed (`validation.test.ts`, `apiClient.test.ts`, `pages.test.tsx`).
+  - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`frontend/dist/`).
+- **Remaining Limitations:**
+  - Live headless Chrome visual inspection could not execute in this environment (`DevToolsActivePort` ENOENT — Chrome remote debugging not running).
+  - Live frontend hosting deployment is deferred until a hosting provider and production backend URL (`VITE_API_BASE_URL`) are provisioned.
+  - Stage 5–10 backend APIs (generation, post history CRUD, profile PATCH/password update, datasets/exemplars, evaluation metrics) remain to be wired when those backend stages are implemented.

@@ -77,15 +77,30 @@ uvicorn app.main:app --reload --port 8000
 
 ---
 
-## 5. Frontend Setup (React + Vite + Tailwind CSS)
+## 5. Frontend Setup (React + Vite + TypeScript + Tailwind CSS)
 
-```bash
+```powershell
 cd frontend
+Copy-Item .env.example .env.local   # Optional: customize VITE_API_BASE_URL (default http://localhost:8000/api/v1)
 npm install
 npm run dev
 ```
 
-The frontend dev server runs at `http://localhost:5173` and connects to `VITE_API_BASE_URL` (`http://localhost:8000/api/v1`).
+The frontend dev server runs at `http://localhost:5173` and connects to `VITE_API_BASE_URL` (`http://localhost:8000/api/v1` by default).
+
+Available frontend verification commands (run inside `frontend/`):
+
+```powershell
+npm run typecheck   # Strict TypeScript check (tsc -b --noEmit)
+npm run lint        # ESLint flat config verification
+npm test            # Vitest + React Testing Library suite
+npm run build       # TypeScript build check + Vite production bundle in frontend/dist/
+npm run preview     # Preview production bundle locally
+```
+
+Deployment preparation:
+- `frontend/vercel.json` configures SPA route rewrites (`/(.*) -> /index.html`) and strict static security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
+- Never store secrets in `VITE_*` variables; set `VITE_API_BASE_URL` to your HTTPS production API URL before deploying.
 
 ---
 
