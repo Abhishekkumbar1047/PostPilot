@@ -4,6 +4,7 @@ import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { DashboardPage } from '../pages/DashboardPage';
 import { DatasetsPage } from '../pages/DatasetsPage';
 import { EvaluationPage } from '../pages/EvaluationPage';
+import { FineTuningPage } from '../pages/FineTuningPage';
 import { GeneratorPage } from '../pages/GeneratorPage';
 import { HistoryPage } from '../pages/HistoryPage';
 import { LandingPage } from '../pages/LandingPage';
@@ -31,6 +32,7 @@ export const AppRoutes: React.FC = () => (
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/datasets" element={<DatasetsPage />} />
+        <Route path="/fine-tuning" element={<FineTuningPage />} />
         <Route path="/evaluation" element={<EvaluationPage />} />
       </Route>
     </Route>

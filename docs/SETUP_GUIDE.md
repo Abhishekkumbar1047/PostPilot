@@ -163,6 +163,23 @@ Deployment preparation:
 - Alembic schema revision `0005_stage8_rag_few_shot` adds `dataset_indexes` and `generation_runs.retrieval_metadata` (verified via isolated SQLite & offline PostgreSQL DDL; run `alembic upgrade head` against live PostgreSQL before deployment).
 - Offline/air-gapped runtime note: The first un-cached Sentence Transformer run requires Hugging Face model weights cached locally for `sentence-transformers/all-MiniLM-L6-v2`; automated test suites verify real CPU FAISS `IndexFlatIP` vector operations using deterministic unit-basis embeddings when offline.
 
+### Stage 9 Optional LoRA / QLoRA Fine-Tuning (External GPU Setup & CPU Safety)
+
+- **Why Fine-Tuning is Optional:** LoRA (16-bit Low-Rank Adaptation) and QLoRA (4-bit NF4/FP4 quantized LoRA via `bitsandbytes`) allow adapting open-weight models (`Llama-3.2-3B-Instruct`, `Qwen2.5-3B-Instruct`, etc.) cleanly on an external GPU host (>= 8 GB VRAM for 3B QLoRA, >= 16 GB VRAM for LoRA/8B). On CPU-only laptops, Standard AI generation (Groq/Gemini) and Stage 8 RAG continue working without installing GPU dependencies or downloading weights.
+- **CPU-Only Safety:** `backend/requirements.txt` remains CPU-only. Never install CUDA wheels or `bitsandbytes` on a non-GPU workstation. Attempting to launch training on CPU returns `503 TRAINING_HARDWARE_UNAVAILABLE` without starting heavy computation or creating fake jobs.
+- **External GPU Dependencies (`ml/training/requirements-gpu.txt`):**
+  ```powershell
+  pip install -r ml/training/requirements-gpu.txt
+  ```
+  Installs optional `peft`, `trl`, `accelerate`, `bitsandbytes`, and `datasets` alongside CUDA-enabled PyTorch.
+- **Stage 9 Backend Variables (`.env` / `backend/app/core/config.py`):**
+  - `FINETUNING_STORAGE_DIR=./backend/storage/finetuning` (SFT JSONL splits, gitignored via `backend/storage/`)
+  - `FINETUNING_ADAPTER_STORAGE_DIR=./backend/storage/adapters` (verified PEFT artifacts, gitignored)
+  - `FINETUNING_ALLOW_CPU_TRAINING=false`
+  - `FINETUNING_MIN_VRAM_GB_LORA=6.0`, `FINETUNING_MIN_VRAM_GB_QLORA=6.0`
+  - `FINETUNING_MAX_TRAINING_EXAMPLES=10000`, `FINETUNING_DEFAULT_VAL_RATIO=0.15`
+- **Migration & Testing Without Training:** Alembic revision `0006_stage9_finetuning` adds `fine_tuning_jobs` and `fine_tuned_adapters` (verified via offline PostgreSQL DDL and SQLite `upgrade head`/`check`/`downgrade base`). Automated backend tests (`pytest tests/test_stage9_finetuning.py -v`) and frontend tests (`vitest`) run completely offline using mocked hardware probes, mocked trainers, and mocked API payloads—no GPU or model downloads required.
+
 ---
 
 ## 6. ML Pipeline Setup (Datasets, FAISS, LoRA)

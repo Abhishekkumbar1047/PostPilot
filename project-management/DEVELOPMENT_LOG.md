@@ -164,3 +164,23 @@
 - **Verification:** Backend `pytest -v` passed (`54` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` warnings), `vitest` (`6` files, `27` tests passed), and `vite build` succeeded cleanly.
 - **Remaining Limitations:**
   - Automated RAG tests mocked HuggingFace weight loading & LLM provider API calls; live PostgreSQL migration execution and Stages 9–11 remain pending.
+
+---
+
+## [2026-12-16] Stage 9 — Optional Hardware-Aware LoRA / QLoRA Fine-Tuning Architecture
+- **Role:** ML Platform & Full-Stack Engineer
+- **Branch:** `feature/lora-qlora-finetuning` (branched cleanly from verified `main` `23ab995`)
+- **Actions Taken:**
+  - Preserved CPU-only `backend/.venv` and documented optional CUDA/quantization training dependencies (`peft`, `trl`, `accelerate`, `bitsandbytes`, `datasets`) in `ml/training/requirements-gpu.txt`.
+  - Added Stage 9 config bounds in `backend/app/core/config.py` and `.env.example`; created `FineTuningJob` (`fine_tuning_jobs`) and `FineTunedAdapter` (`fine_tuned_adapters`) ORM models plus Alembic migration `0006_stage9_finetuning.py`.
+  - Built isolated `backend/app/services/finetuning/` modules (`base.py`, `hardware_check.py`, `configuration.py`, `dataset_preparation.py`, `adapter_manager.py`, `trainer.py`, `training_manager.py`, `local_inference.py`), `repositories/finetuning_repository.py`, `schemas/finetuning.py`, and 11 authenticated endpoints in `backend/app/api/v1/endpoints/finetuning.py`.
+  - Extended `GenerationService` & `GeneratePostRequest` with optional `generation_mode="local_lora"` + `adapter_id`, enforcing ownership & verified disk artifacts (`FINE_TUNED_MODEL_UNAVAILABLE` fail-closed when missing) with zero impact on Standard or RAG modes.
+  - Built `/fine-tuning` (`FineTuningPage.tsx`, `finetuningService.ts`, `types/finetuning.ts`, sidebar/router entries) and added `Local LoRA` mode selector + honest empty/unavailable UI to `GeneratorPage.tsx`.
+  - Added automated suites (`backend/tests/test_stage9_finetuning.py`, `frontend/src/test/finetuning.test.tsx`) and updated `README.md`, `docs/*`, and `project-management/*`.
+- **Fixes Applied During Testing:**
+  - Fixed `0006_stage9_finetuning.py` unique constraint declaration (`uq_fine_tuned_adapters_job_id`) after `alembic check` flagged index vs constraint naming difference.
+  - Eliminated circular import between `api/dependencies.py` and `finetuning/local_inference.py` by moving AI type imports under `if TYPE_CHECKING:`.
+  - Updated `test_stage9_finetuning.py` DB session helper to iterate `client.app.state.db.session()` as an async generator and disambiguated inline alert assertion in `finetuning.test.tsx`.
+- **Verification:** Backend `pytest -v` passed (`58` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` warnings), `vitest` (`7` files, `29` tests passed), and `vite build` succeeded cleanly.
+- **Remaining Limitations:**
+  - Real GPU training and pretrained model downloads were not run on this CPU laptop (`TRAINING_HARDWARE_UNAVAILABLE` enforced); live PostgreSQL migration execution and Stages 10–11 remain pending.

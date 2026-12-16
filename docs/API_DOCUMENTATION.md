@@ -243,7 +243,7 @@ FastAPI request-validation failures (`422 Unprocessable Content`) include a stru
     - `GET /api/v1/posts/{post_id}` (`200 OK`) & `PATCH /api/v1/posts/{post_id}` (`200 OK`): read, edit `edited_content`/`hashtags`, and save (`is_saved`) posts owned by the authenticated user.
 - **Stage 6 AI Error Codes:**
   - `503 AI_PROVIDER_NOT_CONFIGURED` (missing backend provider key), `502 AI_PROVIDER_AUTH_ERROR`, `429 AI_RATE_LIMIT_EXCEEDED`, `504 AI_PROVIDER_TIMEOUT`, `502 AI_PROVIDER_ERROR`, `403 POST_ACCESS_DENIED`, `404 GENERATION_NOT_FOUND` / `POST_NOT_FOUND`.
-- **Pending Future-Stage Endpoints (Stages 9–11):**
+- **Pending Future-Stage Endpoints (Stages 10–11):**
   - `/api/v1/personas`, `/api/v1/generate/compare`, `GET /api/v1/posts` (full list/search/favorites), `/api/v1/exemplars`, `/api/v1/evaluations/*`, `PATCH /api/v1/auth/me`, and `/api/v1/auth/change-password` return `404` (`HTTP_404`) until later stages are implemented; the frontend renders honest pending/empty states rather than synthetic data.
 - **CORS & Frontend Configuration:**
   - Backend `CORSMiddleware` allows explicit configured origins (`FRONTEND_URL` default `http://localhost:5173`, `CORS_ORIGINS`, plus `http://127.0.0.1:5173` in `development`) with `allow_credentials=True` (no wildcard `*`).
@@ -298,3 +298,16 @@ All Stage 8 endpoints require Bearer JWT authentication, enforce strict per-user
 - **`POST /api/v1/rag/retrieve`** (`200 OK`): Embeds the request topic/audience/tone/format/description/keywords query, searches authorized user FAISS indexes, applies cosine threshold filtering + deduplication + diversity-aware few-shot selection, and returns `RAGRetrieveResponse` (`summary`, ranked `examples` with `similarity_score` & `combined_score`, and untrusted-data `context_preview`). Returns `summary.status="no_relevant_examples"` cleanly when zero candidates pass threshold.
 - **Extended `POST /api/v1/generate/single` & `/generate/{id}/regenerate`:** Accepts optional `generation_mode` (`"standard"` default | `"rag_few_shot"`), `dataset_ids`, `retrieval_top_k`, and `similarity_threshold`. In `rag_few_shot` mode, retrieved exemplars are injected inside a delimited `<REFERENCE_EXAMPLES_DATA_ONLY>` prompt block with prompt-injection sanitization, persisted to `generation_runs.retrieval_metadata`, and returned inside `generation_metadata.retrieval_summary` + `generation_metadata.retrieved_examples`.
 - **Stage 8 Error Codes:** `400 RAG_NO_INDEXED_DATASETS`, `400 RAG_DATASET_NOT_INDEXED`, `400 RAG_NO_RELEVANT_EXAMPLES`, `400 RAG_INDEX_DIMENSION_MISMATCH`, `400 RAG_INDEX_MODEL_MISMATCH`, `400 DATASET_HAS_NO_INDEXABLE_RECORDS`, `403 DATASET_ACCESS_DENIED`, `503 EMBEDDING_MODEL_UNAVAILABLE`.
+
+---
+
+## 11. Stage 9 Optional LoRA / QLoRA Fine-Tuning Endpoints (`/finetuning`) & Adapter Generation
+
+All Stage 9 endpoints require Bearer JWT authentication, enforce strict user ownership (`403 DATASET_ACCESS_DENIED`, `JOB_ACCESS_DENIED`, `ADAPTER_ACCESS_DENIED`), remain completely optional (never disturbing Standard AI or Stage 8 RAG), and refuse local CPU-only training cleanly rather than creating fake jobs or adapter artifacts.
+
+- **`GET /api/v1/finetuning/capabilities`** (`200 OK`): Safe CPU-compatible hardware & package probe returning Python/OS/CPU/RAM, CUDA GPU presence & VRAM, package install states (`transformers`, `peft`, `accelerate`, `trl`, `bitsandbytes`, `datasets`), separate `lora_supported` / `qlora_supported` / `training_ready` flags, and human-readable blockers.
+- **`POST /api/v1/finetuning/datasets/prepare`** & **`GET /api/v1/finetuning/datasets/{dataset_id}/preview`** (`200 OK`): Deduplicates & cleans owned Stage 7 records prior to deterministic seeded splitting (`val_ratio`, `seed`), preventing train/val leakage and formatting verified SFT `instruction`/`input`/`output` examples with Stage 7 provenance (without exposing internal storage paths).
+- **`POST /api/v1/finetuning/config/validate`** (`200 OK`): Validates `LoRAConfigSchema` and `QLoRAConfigSchema` (`load_in_4bit=True`, `nf4`/`fp4`, double quantization, compute dtype), checks base model module expectations, and reports hardware compatibility errors cleanly.
+- **`POST /api/v1/finetuning/jobs`** (`201 Created` when ready / `503 TRAINING_HARDWARE_UNAVAILABLE` when CPU-only or dependencies missing), **`GET /api/v1/finetuning/jobs`**, **`GET /api/v1/finetuning/jobs/{job_id}`**, **`POST /api/v1/finetuning/jobs/{job_id}/cancel`**: Manage real training runs and cancellation cleanly (`400 JOB_NOT_CANCELLABLE` on terminal jobs).
+- **`GET /api/v1/finetuning/adapters`**, **`GET /api/v1/finetuning/adapters/{adapter_id}`**, **`DELETE /api/v1/finetuning/adapters/{adapter_id}`**: Manage verified LoRA/QLoRA adapter metadata (`artifact_verified=True` only when real config + weights exist cleanly in contained storage).
+- **Extended `POST /api/v1/generate/single` (`generation_mode="local_lora"`):** Optional `adapter_id` parameter; verifies ownership & real adapter artifacts before inference and raises `503 FINE_TUNED_MODEL_UNAVAILABLE` if no verified adapter or local runtime is available (never falls back silently to Groq/Gemini).

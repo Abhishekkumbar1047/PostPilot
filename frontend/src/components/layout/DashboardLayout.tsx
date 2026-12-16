@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Cpu,
   Database,
   History,
   LayoutDashboard,
@@ -28,6 +29,7 @@ const navItems: NavItem[] = [
   { to: '/generator', label: 'Post Generator', icon: <PenTool className="h-4 w-4" /> },
   { to: '/history', label: 'Content History', icon: <History className="h-4 w-4" /> },
   { to: '/datasets', label: 'Datasets', icon: <Database className="h-4 w-4" /> },
+  { to: '/fine-tuning', label: 'Fine-Tuning', icon: <Cpu className="h-4 w-4" /> },
   { to: '/evaluation', label: 'Model Evaluation', icon: <BarChart3 className="h-4 w-4" /> },
   { to: '/profile', label: 'Profile', icon: <UserCircle className="h-4 w-4" /> },
   { to: '/settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },

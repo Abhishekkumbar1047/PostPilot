@@ -20,11 +20,13 @@ import { Badge, Input, Select, Textarea } from '../components/ui/FormControls';
 import { useClipboard } from '../hooks/useClipboard';
 import { useToast } from '../hooks/useToast';
 import { datasetsApiService } from '../services/datasetService';
+import { finetuningService } from '../services/finetuningService';
 import { generationService } from '../services/generationService';
 import { healthService } from '../services/healthService';
 import { ragService } from '../services/ragService';
 import { ApiClientError } from '../types/api';
 import type { Stage7DatasetSummary } from '../types/dataset';
+import type { FineTunedAdapter } from '../types/finetuning';
 import type { HealthResponse } from '../types/health';
 import type {
   AIProviderSelection,
@@ -121,6 +123,10 @@ function mapGenerationError(err: unknown): string {
     case 'RAG_INDEX_MODEL_MISMATCH':
     case 'EMBEDDING_MODEL_UNAVAILABLE':
     case 'DATASET_ACCESS_DENIED':
+    case 'FINE_TUNED_MODEL_UNAVAILABLE':
+    case 'ADAPTER_NOT_READY':
+    case 'ADAPTER_ACCESS_DENIED':
+    case 'ADAPTER_NOT_FOUND':
       return err.detail;
     case 'SESSION_EXPIRED':
       return 'Your login session expired. Please sign in again.';
@@ -158,6 +164,8 @@ export const GeneratorPage: React.FC = () => {
   const [isRetrievingPreview, setIsRetrievingPreview] = useState(false);
   const [retrievalPreview, setRetrievalPreview] = useState<RAGRetrieveResponse | null>(null);
   const [showExamplesDrawer, setShowExamplesDrawer] = useState(false);
+  const [readyAdapters, setReadyAdapters] = useState<FineTunedAdapter[]>([]);
+  const [selectedAdapterId, setSelectedAdapterId] = useState('');
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [formErrors, setFormErrors] = useState<{ topic?: string; audience?: string }>({});
@@ -208,6 +216,20 @@ export const GeneratorPage: React.FC = () => {
         }
       } catch {
         // Non-blocking Stage 8 index discovery
+      }
+      try {
+        const adaptersRes = await finetuningService.listAdapters(controller.signal);
+        if (!controller.signal.aborted) {
+          const verified = adaptersRes.filter(
+            (item) => item.status === 'ready' && item.artifact_verified,
+          );
+          setReadyAdapters(verified);
+          if (verified.length > 0 && verified[0]) {
+            setSelectedAdapterId(verified[0].id);
+          }
+        }
+      } catch {
+        // Non-blocking Stage 9 optional adapter discovery
       }
     })();
 
@@ -286,6 +308,10 @@ export const GeneratorPage: React.FC = () => {
                 retrieval_top_k: generationMode === 'rag_few_shot' ? retrievalTopK : undefined,
                 similarity_threshold:
                   generationMode === 'rag_few_shot' ? similarityThreshold : undefined,
+                adapter_id:
+                  generationMode === 'local_lora' && selectedAdapterId
+                    ? selectedAdapterId
+                    : undefined,
               },
               controller.signal,
             );
@@ -563,8 +589,48 @@ export const GeneratorPage: React.FC = () => {
                     >
                       RAG + Few-Shot
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setGenerationMode('local_lora')}
+                      className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                        generationMode === 'local_lora'
+                          ? 'bg-brand-600 text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Local LoRA
+                    </button>
                   </div>
                 </div>
+
+                {generationMode === 'local_lora' && (
+                  <div className="space-y-2 border-t border-slate-200 pt-3">
+                    {readyAdapters.length > 0 ? (
+                      <Select
+                        label="Fine-Tuned Adapter"
+                        name="selectedAdapter"
+                        value={selectedAdapterId}
+                        onChange={(e) => setSelectedAdapterId(e.target.value)}
+                        options={readyAdapters.map((a) => ({
+                          value: a.id,
+                          label: `${a.name} (${a.base_model})`,
+                        }))}
+                      />
+                    ) : (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                        <p className="font-medium">No verified fine-tuned adapters available yet.</p>
+                        <p className="mt-0.5 text-amber-800">
+                          Fine-tuning is optional and requires an external GPU environment. View
+                          hardware readiness on{' '}
+                          <Link to="/fine-tuning" className="underline font-semibold">
+                            Fine-Tuning
+                          </Link>
+                          .
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {generationMode === 'rag_few_shot' && (
                   <div className="space-y-3 border-t border-slate-200 pt-3">
@@ -764,6 +830,10 @@ export const GeneratorPage: React.FC = () => {
                     <Badge variant="success">
                       RAG + Few-Shot ({generatedPost.generation_metadata.retrieved_examples?.length ?? 0}{' '}
                       examples)
+                    </Badge>
+                  ) : generatedPost.generation_metadata.adapter_name ? (
+                    <Badge variant="success">
+                      Local Fine-Tuned ({generatedPost.generation_metadata.adapter_name})
                     </Badge>
                   ) : (
                     <Badge variant="default">Standard AI</Badge>

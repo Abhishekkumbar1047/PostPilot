@@ -15,6 +15,12 @@ from app.core.security import decode_token
 from app.db.session import DatabaseManager
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
+from app.services.finetuning.hardware_check import BaseHardwareProbe, DefaultHardwareProbe
+from app.services.finetuning.local_inference import (
+    BaseLocalLoRAGenerator,
+    DefaultLocalLoRAGenerator,
+)
+from app.services.finetuning.trainer import BaseFineTuningTrainer, ExternalGPUTrainerRunner
 from app.services.rag.embedding_service import (
     BaseEmbeddingService,
     SentenceTransformerEmbeddingService,
@@ -83,3 +89,18 @@ def get_embedding_service(
 ) -> BaseEmbeddingService:
     """Provide reusable CPU SentenceTransformer embedding service (overridable in tests)."""
     return SentenceTransformerEmbeddingService(settings)
+
+
+def get_hardware_probe() -> BaseHardwareProbe:
+    """Provide CPU-safe hardware & ML dependency probe (overridable in tests)."""
+    return DefaultHardwareProbe()
+
+
+def get_finetuning_trainer() -> BaseFineTuningTrainer:
+    """Provide fine-tuning trainer runner failing closed on CPU hosts (overridable in tests)."""
+    return ExternalGPUTrainerRunner()
+
+
+def get_local_lora_generator() -> BaseLocalLoRAGenerator:
+    """Provide local LoRA adapter inference generator (overridable in tests)."""
+    return DefaultLocalLoRAGenerator()
