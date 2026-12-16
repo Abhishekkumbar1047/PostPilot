@@ -144,6 +144,25 @@ Deployment preparation:
 - Privacy notice: Users are responsible for holding valid rights to any uploaded datasets; uploaded records stay isolated per authenticated account and are not sent to external AI providers in Stage 7.
 - Known Stage 7 limitations: Processing executes synchronously in bounded batches within upload size/record limits; distributed background workers, semantic/FAISS duplicate checks (Stage 8), and PostgreSQL live runtime migration execution remain pending.
 
+### Stage 8 RAG & Few-Shot Learning Configuration (CPU Only)
+
+- Install CPU-only PyTorch, Sentence Transformers, NumPy, and `faiss-cpu` into `backend/.venv` without GPU/CUDA dependencies:
+  ```powershell
+  backend\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple -r backend\requirements.txt
+  ```
+- Stage 8 backend configuration variables (`.env` / `backend/app/core/config.py`):
+  - `EMBEDDING_MODEL_NAME=sentence-transformers/all-MiniLM-L6-v2` (384d CPU embedding model, lazily loaded & thread-cached on first use)
+  - `RAG_INDEX_STORAGE_DIR=./backend/storage/rag_indexes` (isolated per-user/per-dataset directory containing `index.faiss` & `metadata.json`, gitignored via `backend/storage/`)
+  - `RAG_EMBEDDING_DIMENSION=384`
+  - `RAG_SIMILARITY_THRESHOLD=0.25` (cosine inner-product threshold on L2-normalized vectors)
+  - `RETRIEVAL_TOP_K=3`
+  - `RAG_MAX_EXEMPLARS=3`
+  - `RAG_MAX_CONTEXT_CHARS=3200`
+  - `RAG_INDEX_BATCH_SIZE=64`
+  - `RAG_PRELOAD_EMBEDDER=false`
+- Alembic schema revision `0005_stage8_rag_few_shot` adds `dataset_indexes` and `generation_runs.retrieval_metadata` (verified via isolated SQLite & offline PostgreSQL DDL; run `alembic upgrade head` against live PostgreSQL before deployment).
+- Offline/air-gapped runtime note: The first un-cached Sentence Transformer run requires Hugging Face model weights cached locally for `sentence-transformers/all-MiniLM-L6-v2`; automated test suites verify real CPU FAISS `IndexFlatIP` vector operations using deterministic unit-basis embeddings when offline.
+
 ---
 
 ## 6. ML Pipeline Setup (Datasets, FAISS, LoRA)

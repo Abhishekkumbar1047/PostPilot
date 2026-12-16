@@ -15,6 +15,10 @@ from app.core.security import decode_token
 from app.db.session import DatabaseManager
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
+from app.services.rag.embedding_service import (
+    BaseEmbeddingService,
+    SentenceTransformerEmbeddingService,
+)
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -72,3 +76,10 @@ async def get_current_active_user(
 ) -> User:
     """Alias dependency ensuring the authenticated user is active."""
     return current_user
+
+
+def get_embedding_service(
+    settings: Settings = Depends(get_app_settings),
+) -> BaseEmbeddingService:
+    """Provide reusable CPU SentenceTransformer embedding service (overridable in tests)."""
+    return SentenceTransformerEmbeddingService(settings)
