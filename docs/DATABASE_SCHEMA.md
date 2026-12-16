@@ -183,3 +183,31 @@ Human 1–5 Likert ratings and comparison winner selections.
 | `is_preferred_winner` | `BOOLEAN` | No | Default `false` |
 | `comments` | `TEXT` | Yes | — |
 | `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+---
+
+## 4. Stage 8 RAG Extensions (`0005_stage8_rag_few_shot`)
+
+### 4.1 `dataset_indexes` (`DatasetIndex`)
+Tracks per-dataset CPU FAISS vector index status, embedding model/dimension, vector counts, and error state.
+
+| Column | PostgreSQL Type | Nullable | Constraints / Indexes |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `dataset_id` | `UUID` | No | `UNIQUE`, `FK -> datasets.id (ON DELETE CASCADE)`, `INDEX` |
+| `user_id` | `UUID` | No | `FK -> users.id (ON DELETE CASCADE)`, `INDEX` |
+| `status` | `VARCHAR(32)` | No | `INDEX` (`not_indexed`, `indexing`, `indexed`, `failed`) |
+| `embedding_model` | `VARCHAR(200)` | No | — |
+| `embedding_dimension` | `INTEGER` | No | — |
+| `vector_count` | `INTEGER` | No | Default `0` |
+| `indexed_records` | `INTEGER` | No | Default `0` |
+| `skipped_records` | `INTEGER` | No | Default `0` |
+| `storage_key` | `VARCHAR(255)` | Yes | Internal server-side storage relative prefix |
+| `index_metadata` | `JSONB` | No | Default `{}` |
+| `last_indexed_at` | `TIMESTAMPTZ` | Yes | — |
+| `last_error` | `TEXT` | Yes | — |
+| `created_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+| `updated_at` | `TIMESTAMPTZ` | No | `server_default=CURRENT_TIMESTAMP` |
+
+### 4.2 `generation_runs.retrieval_metadata`
+- Nullable `JSONB` (`JSON` fallback on SQLite) column storing `generation_mode`, `rag_enabled`, requested `dataset_ids`, `retrieval_summary`, and compact `retrieved_examples` provenance for `rag_few_shot` runs without modifying Stage 2 `retrieval_logs` foreign keys.

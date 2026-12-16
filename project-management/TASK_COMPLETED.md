@@ -243,3 +243,25 @@
   - Synchronous single-request processing within configurable size/record limits (`DATASET_MAX_UPLOAD_BYTES`, `DATASET_MAX_RECORDS`).
   - Live PostgreSQL migration execution (`alembic upgrade head`) was not performed against a live PostgreSQL server (verified via isolated SQLite + offline PostgreSQL DDL).
   - Semantic deduplication, Sentence Transformer embeddings, and FAISS indexing remain for Stage 8.
+
+---
+
+## Stage 8: RAG & Few-Shot Learning (`feature/rag-few-shot`)
+- **Status:** Completed and verified across backend (real CPU FAISS + mocked embeddings/AI SDK) and frontend suites
+- **Summary of Changes:**
+  - Installed CPU-only `faiss-cpu==1.16.1`, `sentence-transformers==6.3.0`, `torch==2.15.0+cpu`, and `numpy==2.5.5` into `backend/.venv` (zero CUDA/GPU packages); recorded requirements in `backend/requirements.txt` and Stage 8 settings in `backend/app/core/config.py` and `.env.example` (`RAG_INDEX_STORAGE_DIR`, `RAG_EMBEDDING_DIMENSION`, `RAG_SIMILARITY_THRESHOLD`, `RAG_MAX_EXEMPLARS`, `RAG_MAX_CONTEXT_CHARS`, `RAG_INDEX_BATCH_SIZE`, `RAG_PRELOAD_EMBEDDER`).
+  - Created `DatasetIndex` ORM model (`backend/app/models/dataset_index.py`, `dataset.py`, `user.py`, `models/__init__.py`), added `GenerationRun.retrieval_metadata`, and added Alembic revision `0005_stage8_rag_few_shot.py`.
+  - Implemented modular Stage 8 RAG pipeline in `backend/app/services/rag/` (`embedding_service.py`, `vector_store.py`, `index_manager.py`, `relevance_filter.py`, `few_shot_selector.py`, `context_builder.py`, `retrieval_service.py`, `rag_service.py`), `backend/app/repositories/rag_repository.py`, `backend/app/schemas/rag.py`, and authenticated routes in `backend/app/api/v1/endpoints/rag.py` (`GET /rag/indexes`, `POST/GET/DELETE /rag/datasets/{dataset_id}/index`, `POST /rag/retrieve`).
+  - Integrated Stage 8 cleanly with Stage 6 (`PromptBuilder`, `GenerationService`, `schemas/generation.py`, `endpoints/generation.py`) for `generation_mode="rag_few_shot"`, retrieval provenance persistence, regenerate RAG replay, strict no-silent-fallback error behavior, and Stage 7 reprocess/delete FAISS artifact cleanup.
+  - Updated `frontend/src/types/{rag,post}.ts`, `frontend/src/services/ragService.ts`, `frontend/src/pages/DatasetsPage.tsx` (FAISS Build/Rebuild/Remove Index & index diagnostics), and `frontend/src/pages/GeneratorPage.tsx` (Standard vs RAG+Few-Shot toggle, indexed dataset multi-select, top-K & cosine threshold controls, retrieval preview, and reference examples provenance drawer).
+  - Added `backend/tests/test_stage8_rag.py` and `frontend/src/test/rag.test.tsx`; updated `backend/tests/test_migrations.py`, `docs/API_DOCUMENTATION.md`, `docs/DATABASE_SCHEMA.md`, `docs/SETUP_GUIDE.md`, `docs/USER_GUIDE.md`, and `project-management/*`.
+- **Verification Performed:**
+  - `backend\.venv\Scripts\python.exe -m pytest -v`: **54 passed**, 0 failed, 0 skipped (`test_stage8_rag.py` uses real CPU FAISS `IndexFlatIP` with deterministic unit-basis embeddings and mocked AI SDK providers, plus isolated `aiosqlite`, `alembic upgrade head`/`command.check(cfg)`/`downgrade base`, and offline PostgreSQL DDL checks).
+  - `npm run typecheck` (`tsc -b --noEmit`): 0 errors.
+  - `npm run lint` (`eslint .`): 0 errors (`2` pre-existing Fast Refresh warnings in `useAuth.tsx` and `useToast.tsx`).
+  - `npm test` (`vitest run`): 6 test files passed, **27 passed**, 0 failed.
+  - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`frontend/dist/`).
+- **Remaining Limitations:**
+  - Automated RAG API tests mocked SentenceTransformer Hugging Face weight downloads (`_DeterministicTopicEmbeddingService`) and external LLM SDK calls to avoid network/paid API dependencies; live Hugging Face model download + real Groq/Gemini keys are needed for end-to-end unmocked generation.
+  - Live PostgreSQL runtime migration (`alembic upgrade head`) remains pending (verified via isolated SQLite + offline PostgreSQL DDL generation).
+  - Stages 9–11 (LoRA fine-tuning, evaluation benchmarks/compare UI, full history/favorites) remain out of scope.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
@@ -105,6 +105,9 @@ class GenerationRun(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     completion_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retrieval_metadata: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONBCompat, nullable=True
+    )
 
     comparison_session: Mapped[ComparisonSession | None] = relationship(
         back_populates="generation_runs"

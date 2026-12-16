@@ -27,10 +27,10 @@
   - Implement `ml/scripts/generate_synthetic_posts.py` using Groq/Gemini APIs with persona/format/length diversity controls and cliché filtering.
 - [ ] **Phase 7: Dataset Splitting, Deduplication & Canonical JSONL Export**
   - Implement `ml/scripts/prepare_dataset.py` (SHA-256 + semantic deduplication, PII scrubbing, stratified `train`/`val`/`test`/`exemplars` splits).
-- [ ] **Phase 8: Sentence Transformer Embeddings & FAISS Retrieval Service**
-  - Implement `ml/scripts/build_faiss_index.py` and `backend/app/services/retrieval_service.py` (Sentence Transformers + FAISS `IndexFlatIP`), plus PostgreSQL `exemplar_posts` sync and `/api/v1/exemplars/search`.
-- [ ] **Phase 9: Retrieval-Based Few-Shot Prompting Service (Groq & Gemini)**
-  - Implement `backend/app/services/prompt_builder.py` and `backend/app/services/rag_generation_service.py` with retry handling, token tracking, and retrieval logging.
+- [x] **Phase 8: Sentence Transformer Embeddings & FAISS Retrieval Service** *(Completed in Stage 8 on `feature/rag-few-shot` — see `TASK_COMPLETED.md`)*
+  - Implemented CPU-only Sentence Transformer + FAISS `IndexFlatIP` indexing, metadata mapping, and retrieval APIs (`POST/GET/DELETE /api/v1/rag/datasets/{id}/index`, `POST /api/v1/rag/retrieve`, `GET /api/v1/rag/indexes`).
+- [x] **Phase 9: Retrieval-Based Few-Shot Prompting Service (Groq & Gemini)** *(Completed in Stage 8 on `feature/rag-few-shot` — see `TASK_COMPLETED.md`)*
+  - Extended `PromptBuilder`, `GenerationService`, and `/api/v1/generate/single` + `/generate/{id}/regenerate` with `rag_few_shot` mode, relevance filtering, prompt-injection sanitization, retrieval provenance persistence, and strict no-silent-fallback guarantees.
 - [ ] **Phase 10: Local PEFT / LoRA / QLoRA Fine-Tuning Pipeline**
   - Implement `ml/training/train_lora.py` and YAML configs using PyTorch, Hugging Face Transformers, PEFT, and bitsandbytes (4-bit QLoRA + loss masking), saving adapters to `ml/artifacts/adapters/`.
 - [ ] **Phase 11: Local LoRA Inference Service & Model Registry Integration**
@@ -43,9 +43,9 @@
   - Implement `ml/evaluation/evaluate_models.py` comparing Zero-Shot, RAG Few-Shot, and Local LoRA on the held-out test split (ROUGE-L, embedding alignment, length/hook/hashtag compliance, Distinct-n, cliché rate, latency).
 - [x] **Phase 15: Frontend Scaffolding (React + Vite + Tailwind CSS)** *(Completed in Stage 4 on `feature/frontend-development` — see `TASK_COMPLETED.md`)*
   - Initialized `frontend/` with Vite, React 18, TypeScript, Tailwind CSS, React Router v6, Recharts, layout shell, design system, auth context, centralized refresh-aware API client, and shared TypeScript interfaces.
-- [ ] **Phase 16: Frontend Persona Manager & Post Generation Studio** *(Post Generation Studio wired to Stage 6 Groq/Gemini endpoints in `GeneratorPage.tsx`; Persona CRUD & RAG strategy binding pending later stages)*
+- [ ] **Phase 16: Frontend Persona Manager & Post Generation Studio** *(Post Generation Studio wired to Stage 6 Groq/Gemini & Stage 8 RAG + Few-Shot controls in `GeneratorPage.tsx` and `DatasetsPage.tsx`; Persona CRUD UI pending later stages)*
   - Build Persona CRUD UI and wire remaining persona/RAG strategy controls cleanly to backend APIs.
 - [ ] **Phase 17: Frontend Side-by-Side Comparison Workspace, Evaluation Dashboard & Post History** *(History & Evaluation UIs scaffolded in Stage 4 with honest empty states; Compare View & Stage 5–10 API integration pending)*
   - Build Compare View (side-by-side RAG vs. Local LoRA, retrieved exemplar inspector, 1–5 star ratings & winner vote) and wire Evaluation Dashboard charts (`EvaluationPage.tsx`) and Post History library (`HistoryPage.tsx`) to backend APIs.
-- [ ] **Phase 18: End-to-End Integration Testing & Final Verification** *(Stages 1–7 verified individually across backend `50/50` pytest and frontend `25/25` vitest; Stages 8–11 E2E pending)*
+- [ ] **Phase 18: End-to-End Integration Testing & Final Verification** *(Stages 1–8 verified across backend `54/54` pytest and frontend `27/27` vitest; Stages 9–11 E2E & live PostgreSQL runtime pending)*
   - Run full backend pytest suite, frontend production build & UI verification, API-to-DB integration checks, and final documentation audit.

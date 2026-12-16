@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.rag import RetrievalSummaryResponse, RetrievedExampleProvenance
+
 WritingTone = Literal[
     "professional",
     "conversational",
@@ -36,6 +38,7 @@ PostFormat = Literal[
 
 ContentLength = Literal["short", "medium", "long"]
 AIProviderChoice = Literal["groq", "gemini"]
+GenerationModeChoice = Literal["standard", "rag_few_shot"]
 
 
 class GeneratePostRequest(BaseModel):
@@ -54,6 +57,10 @@ class GeneratePostRequest(BaseModel):
     provider: AIProviderChoice | None = None
     include_hashtags: bool = True
     include_emojis: bool = False
+    generation_mode: GenerationModeChoice = "standard"
+    dataset_ids: list[uuid.UUID] | None = None
+    retrieval_top_k: int | None = Field(default=None, ge=1, le=20)
+    similarity_threshold: float | None = Field(default=None, ge=-1.0, le=1.0)
 
     @field_validator("topic", "target_audience")
     @classmethod
@@ -121,6 +128,10 @@ class GenerationMetadataResponse(BaseModel):
     prompt_template_version: str
     fallback_used: bool = False
     requested_provider: str | None = None
+    generation_mode: GenerationModeChoice | str = "standard"
+    rag_enabled: bool = False
+    retrieval_summary: RetrievalSummaryResponse | None = None
+    retrieved_examples: list[RetrievedExampleProvenance] = Field(default_factory=list)
 
 
 class GeneratedPostResponse(BaseModel):
