@@ -41,11 +41,11 @@
   - Implement `/api/v1/evaluations/feedback` and `/api/v1/evaluations/summary` with win-rate, Likert averages, and latency aggregations from PostgreSQL.
 - [ ] **Phase 14: Offline Benchmarking & Automated Evaluation Suite**
   - Implement `ml/evaluation/evaluate_models.py` comparing Zero-Shot, RAG Few-Shot, and Local LoRA on the held-out test split (ROUGE-L, embedding alignment, length/hook/hashtag compliance, Distinct-n, cliché rate, latency).
-- [ ] **Phase 15: Frontend Scaffolding (React + Vite + Tailwind CSS)**
-  - Initialize `frontend/` with Vite, React, TypeScript, Tailwind CSS, router, layout shell, API client, and shared TypeScript interfaces.
-- [ ] **Phase 16: Frontend Persona Manager & Post Generation Studio**
-  - Build Persona CRUD UI and single-mode Post Studio with format/length/key-point controls, inline editing, and copy/save actions.
-- [ ] **Phase 17: Frontend Side-by-Side Comparison Workspace, Evaluation Dashboard & Post History**
-  - Build Compare View (side-by-side RAG vs. Local LoRA, retrieved exemplar inspector, 1–5 star ratings & winner vote), Evaluation Dashboard charts, and Post History library.
+- [x] **Phase 15: Frontend Scaffolding (React + Vite + Tailwind CSS)** *(Completed in Stage 4 on `feature/frontend-development` — see `TASK_COMPLETED.md`)*
+  - Initialized `frontend/` with Vite, React 18, TypeScript, Tailwind CSS, React Router v6, Recharts, layout shell, design system, auth context, centralized refresh-aware API client, and shared TypeScript interfaces.
+- [ ] **Phase 16: Frontend Persona Manager & Post Generation Studio** *(Studio UI completed in Stage 4; live Stage 5–6 Persona CRUD & generation API wiring pending)*
+  - Build Persona CRUD UI and wire Post Studio controls (`GeneratorPage.tsx`) to backend Stage 5–6 endpoints.
+- [ ] **Phase 17: Frontend Side-by-Side Comparison Workspace, Evaluation Dashboard & Post History** *(History & Evaluation UIs scaffolded in Stage 4 with honest empty states; Compare View & Stage 5–10 API integration pending)*
+  - Build Compare View (side-by-side RAG vs. Local LoRA, retrieved exemplar inspector, 1–5 star ratings & winner vote) and wire Evaluation Dashboard charts (`EvaluationPage.tsx`) and Post History library (`HistoryPage.tsx`) to backend APIs.
 - [ ] **Phase 18: End-to-End Integration Testing & Final Verification**
   - Run full backend pytest suite, frontend production build & UI verification, API-to-DB integration checks, and final documentation audit.
