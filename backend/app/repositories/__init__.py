@@ -2,6 +2,10 @@
 
 from app.repositories.base import BaseRepository
 from app.repositories.dataset_repository import DatasetRepository
+from app.repositories.evaluation_repository import (
+    EvaluationDatasetRepository,
+    EvaluationRunRepository,
+)
 from app.repositories.finetuning_repository import (
     FineTunedAdapterRepository,
     FineTuningJobRepository,
@@ -15,6 +19,8 @@ __all__ = [
     "BaseRepository",
     "DatasetRepository",
     "DatasetIndexRepository",
+    "EvaluationDatasetRepository",
+    "EvaluationRunRepository",
     "FineTuningJobRepository",
     "FineTunedAdapterRepository",
     "GenerationRepository",

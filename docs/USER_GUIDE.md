@@ -58,7 +58,9 @@ PostPilot AI helps you craft personalized LinkedIn posts and compare two AI gene
 
 ---
 
-## 5. Evaluation Dashboard & Post History
+## 5. Evaluation Dashboard (`/evaluation`) & Post History
 
-- **Evaluation Dashboard:** View aggregate win-rates between Retrieval Few-Shot and Local LoRA, average human ratings, latency comparisons, and offline benchmark metrics.
+- **Evaluation Capabilities & Metric Readiness:** Inspect whether Standard LLM, RAG + Few-Shot, and Local LoRA/QLoRA adapters are ready in your current environment along with all 8 metrics (`BLEU`, `ROUGE`, `BERTScore`, `Semantic Similarity`, `Relevance`, `Readability`, `Diversity`, `Performance`) and their reference requirements or limitations.
+- **Evaluation Datasets:** Create manual evaluation prompt suites (with optional reference posts) or import deterministic held-out splits from Stage 7 datasets (`treat_stage7_content_as_reference` remains off by default so ordinary posts are not assumed to be ground truth).
+- **Controlled Benchmarking & Fair Comparison:** Validate method/metric readiness, launch bounded comparison runs, inspect aligned prompt-by-prompt outputs and Recharts metric summaries, review honest `Comparable` vs `Not Comparable` warnings (with no artificial winner declared across failed/incomplete runs), and submit **1–5 Likert human reviews** per completed output.
 - **Post History:** Browse, search, filter, and export your saved drafts.

@@ -184,3 +184,20 @@
 - **Verification:** Backend `pytest -v` passed (`58` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` warnings), `vitest` (`7` files, `29` tests passed), and `vite build` succeeded cleanly.
 - **Remaining Limitations:**
   - Real GPU training and pretrained model downloads were not run on this CPU laptop (`TRAINING_HARDWARE_UNAVAILABLE` enforced); live PostgreSQL migration execution and Stages 10–11 remain pending.
+
+---
+
+## [2026-12-16] Stage 10 — Model Evaluation, Benchmarking & Comparison
+- **Role:** ML Evaluation & Full-Stack Engineer
+- **Branch:** `feature/model-evaluation` (fast-forwarded cleanly from Stage 0 to verified `main` `f67f692`)
+- **Actions Taken:**
+  - Added Stage 10 runtime bounds in `backend/app/core/config.py` and `.env.example`; created 5 evaluation ORM tables (`evaluation_datasets`, `evaluation_examples`, `evaluation_runs`, `evaluation_results`, `human_evaluations` with `BETWEEN 1 AND 5` check constraints) in `backend/app/models/evaluation_benchmark.py` and Alembic revision `0007_stage10_evaluation.py`.
+  - Built modular evaluation & metrics engine (`backend/app/services/evaluation/`), repositories (`evaluation_repository.py`), schemas (`schemas/evaluation.py`), and 16 authenticated endpoints (`api/v1/endpoints/evaluation.py`) while keeping legacy `/api/v1/evaluations/summary` `404` intact for Stage 5 contract stability.
+  - Upgraded `frontend/src/types/evaluation.ts`, `frontend/src/services/evaluationService.ts`, and `frontend/src/pages/EvaluationPage.tsx` with capability/metric readiness matrices, manual + Stage-7 evaluation dataset workflows, validation, bounded runs & cancellation, Recharts visualization, aligned comparisons, and 1–5 Likert human reviews.
+  - Added automated suites (`backend/tests/test_stage10_evaluation.py`, `frontend/src/test/evaluation.test.tsx`) and updated `README.md`, `docs/*`, and `project-management/*`.
+- **Fixes Applied During Testing:**
+  - Aligned frontend metric checkbox labels (`BLEU (ref)`, `BERTScore (ref)`) so Metric Readiness cards remain uniquely addressable for existing Stage 4/5 `pages.test.tsx` assertions and Stage 10 `evaluation.test.tsx`.
+  - Updated Stage 10 mock fixtures (`ProviderGenerationRequest.system_instruction`, `BaseLocalLoRAGenerator.generate_with_adapter`, Stage 9 user-scoped adapter storage key `{user_id}/{adapter_id}`, matching manual dedup keys) to align strictly with real Stage 6/9/10 service contracts.
+- **Verification:** Backend `pytest -v` passed (`62` passed, `0` failed, `0` skipped); frontend `typecheck` (`0` errors), `eslint` (`0` errors, `2` pre-existing warnings), `vitest` (`8` files, `30` tests passed), and `vite build` succeeded cleanly.
+- **Remaining Limitations:**
+  - `bert_score` (`bert-score` not installed) and un-cached `semantic_similarity` report `unavailable` transparently without auto-downloading weights; live external LLM evaluation and live PostgreSQL server execution remain pending.
